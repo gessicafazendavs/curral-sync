@@ -19,6 +19,63 @@ function json(value, status = 200) {
   });
 }
 
+function html(s) {
+  return new Response(s, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...CORS } });
+}
+
+// Pagina do "Curral" dentro do sistema — espelha o menu do app e mostra os dados que ele mandou.
+const PAGINA = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CURRAL — Fazenda VS</title>
+<style>
+:root{--green:#214f39;--pale:#e9f0e5;--line:#d9e1d6;--red:#923428;--muted:#526359}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#192e27;background:#f5f6ef}
+header{background:var(--green);color:#fff;padding:14px 18px;font-weight:700;letter-spacing:.02em}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px;background:#fff;border-bottom:1px solid var(--line)}
+.tab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;font-size:14px;font-weight:600;cursor:pointer;color:var(--muted)}
+.tab.on{background:var(--green);color:#fff;border-color:var(--green)}
+.wrap{padding:16px 14px;max-width:1100px;margin:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.card span{color:var(--muted);font-size:13px}.card strong{display:block;font-size:24px;margin-top:4px}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:14px;border:1px solid var(--line)}
+th,td{padding:9px 11px;border-top:1px solid var(--line);text-align:left}th{background:var(--pale);color:var(--green)}
+.neg{color:var(--red)}.empty{color:var(--muted);padding:16px;text-align:center}
+.al{background:#fff3e0;border:1px solid #e0a96d;border-radius:10px;padding:10px 12px;margin-bottom:8px;color:#8a4b00;font-weight:600}
+.upd{color:var(--muted);font-size:12px;padding:0 14px 18px;max-width:1100px;margin:auto}
+</style></head><body>
+<header>CURRAL — FAZENDA VS</header>
+<div class="tabs" id="tabs"></div>
+<div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div>
+<div class="upd" id="upd"></div>
+<script>
+var D={iatf:{},log:[],animais:{},alertas:[]};
+var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM"],["contagem","CONTAGEM"],["iatf","IATF"],["confinamento","CONFINAMENTO"]];
+var atual="entrada";
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function dt(s){if(!s)return"—";var p=String(s).split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:s;}
+function kg(v){if(v==null||v==="")return"—";var n=Number(v);var t=(isNaN(n)?v:n)+" kg";return n<0?'<span class="neg">'+t+'</span>':t;}
+function animaisArr(){return Object.keys(D.animais||{}).map(function(c){var a=D.animais[c];return {chip:c,entrada:a.entrada,saida:a.saida,peso:a.peso};});}
+function tabela(cols,linhas){if(!linhas.length)return '<p class="empty">Nada lançado pelo app ainda.</p>';var h="<table><tr>";for(var i=0;i<cols.length;i++)h+="<th>"+cols[i]+"</th>";h+="</tr>";for(var j=0;j<linhas.length;j++){h+="<tr>";for(var k=0;k<linhas[j].length;k++)h+="<td>"+linhas[j][k]+"</td>";h+="</tr>";}return h+"</table>";}
+function logDe(tipo){return (D.log||[]).filter(function(e){return e.tipo===tipo;}).slice().reverse();}
+function cards(arr){var h='<div class="cards">';for(var i=0;i<arr.length;i++)h+='<div class="card"><span>'+arr[i][0]+'</span><strong>'+arr[i][1]+'</strong></div>';return h+'</div>';}
+function render(){
+ var t=document.getElementById("tabs");t.innerHTML="";
+ MENUS.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1];b.onclick=function(){atual=m[0];render();};t.appendChild(b);});
+ var c=document.getElementById("conteudo");var an=animaisArr();var h="";
+ if(atual==="entrada"){var at=an.filter(function(a){return a.entrada&&!a.saida;});h=cards([["Animais ativos",at.length]])+tabela(["Chip","Entrada","Peso"],at.map(function(a){return [esc(a.chip),dt(a.entrada),kg(a.peso)];}));}
+ else if(atual==="saida"){var sa=an.filter(function(a){return a.saida;});h=cards([["Saídas",sa.length]])+tabela(["Chip","Entrada","Saída"],sa.map(function(a){return [esc(a.chip),dt(a.entrada),dt(a.saida)];}));}
+ else if(atual==="nascimento"){var lg=logDe("nascimento");h=cards([["Lançamentos",lg.length]])+tabela(["Data","Animais no lote"],lg.map(function(e){return [dt(e.data),e.n];}));}
+ else if(atual==="pesagem"){var pes=an.filter(function(a){return a.peso!=null&&a.peso!=="";});h=cards([["Pesados",pes.length]])+tabela(["Chip","Peso","Entrada"],pes.map(function(a){return [esc(a.chip),kg(a.peso),dt(a.entrada)];}));}
+ else if(atual==="contagem"){var lc=logDe("contagem");h=cards([["Contagens",lc.length]])+tabela(["Data","Animais"],lc.map(function(e){return [dt(e.data),e.n];}));}
+ else if(atual==="iatf"){var lotes=Object.keys(D.iatf||{});var al=(D.alertas||[]);h="";for(var i=0;i<al.length;i++)h+='<div class="al">'+esc(al[i])+"</div>";h+=tabela(["Lote","Implante","Hormônio","Inseminação","Ultrassom"],lotes.map(function(L){var x=D.iatf[L];return [esc(L),dt(x.implante),dt(x.hormonio),dt(x.inseminacao),dt(x.ultrassom)];}));}
+ else if(atual==="confinamento"){h='<p class="empty">Confinamento — em breve.</p>';}
+ c.innerHTML=h;
+}
+function carregar(){fetch("/curral/dados"+location.search).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){D=j;document.getElementById("upd").textContent="Atualizado agora • dados do app (curral-sync)";render();}}).catch(function(){});}
+carregar();setInterval(carregar,5000);
+</script></body></html>`;
+
 function fazendaDe(url, body) {
   const f = (body && body.fazenda) || url.searchParams.get("fazenda") || "VS";
   return String(f).trim() || "VS";
@@ -122,6 +179,24 @@ export default {
 
     if (url.pathname === "/" || url.pathname === "/saude") {
       return json({ ok: true, servico: "curral-sync" });
+    }
+
+    // Área "Aplicativo" para abrir dentro do site Gado (somente leitura dos dados do app)
+    if (url.pathname === "/curral" || url.pathname === "/aplicativo") {
+      return html(PAGINA);
+    }
+    if (request.method === "GET" && url.pathname === "/curral/dados") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const fazenda = fazendaDe(url, null);
+      const estado = await carregar(env, fazenda);
+      return json({
+        ok: true,
+        iatf: estado.iatf || {},
+        log: estado.log || [],
+        animais: estado.animais || {},
+        alertas: calcularAlertas(estado),
+        chips: chipsAtivos(estado),
+      });
     }
 
     if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
