@@ -41,20 +41,50 @@ async function salvar(env, fazenda, estado) {
   await env.SYNC.put("estado:" + fazenda, JSON.stringify(estado));
 }
 
-// Atualiza o protocolo IATF do lote conforme o tipo do manejo.
+// Atualiza o estado conforme o tipo do manejo (protocolo IATF por lote + registro de animais por chip).
 function aplicarManejo(estado, body) {
+  if (!estado.animais) estado.animais = {};
   const lote = String(body.lote || "").trim();
   const data = String(body.data || "").trim(); // yyyy-MM-dd
-  if (!lote || !data) return;
-  if (body.tipo === "iatf_implante") {
-    estado.iatf[lote] = { implante: data, hormonio: "", inseminacao: "", ultrassom: "" };
-  } else {
-    const l = estado.iatf[lote] || { implante: "", hormonio: "", inseminacao: "", ultrassom: "" };
-    if (body.tipo === "iatf_hormonio") l.hormonio = data;
-    else if (body.tipo === "iatf_inseminacao") l.inseminacao = data;
-    else if (body.tipo === "iatf_ultrassom") l.ultrassom = data;
-    estado.iatf[lote] = l;
+  const tipo = body.tipo || "";
+
+  // Protocolo IATF (por lote)
+  if (tipo.startsWith("iatf_") && lote && data) {
+    if (tipo === "iatf_implante") {
+      estado.iatf[lote] = { implante: data, hormonio: "", inseminacao: "", ultrassom: "" };
+    } else {
+      const l = estado.iatf[lote] || { implante: "", hormonio: "", inseminacao: "", ultrassom: "" };
+      if (tipo === "iatf_hormonio") l.hormonio = data;
+      else if (tipo === "iatf_inseminacao") l.inseminacao = data;
+      else if (tipo === "iatf_ultrassom") l.ultrassom = data;
+      estado.iatf[lote] = l;
+    }
   }
+
+  // Registro de animais por chip (entrada/saida/pesagem/contagem)
+  const lista = Array.isArray(body.animais) ? body.animais : [];
+  for (const a of lista) {
+    const chip = a && a.chip != null ? String(a.chip).replace(/\D/g, "") : "";
+    if (chip.length < 8) continue;
+    const atual = estado.animais[chip] || { entrada: "", saida: "", peso: null };
+    if (tipo === "entrada") {
+      atual.entrada = data || atual.entrada; atual.saida = "";
+      if (a.peso != null) atual.peso = a.peso;
+    } else if (tipo === "saida") {
+      atual.saida = data || atual.saida;
+    } else if (tipo === "pesagem" || tipo === "contagem") {
+      if (a.peso != null) atual.peso = a.peso;
+      if (!atual.entrada) atual.entrada = data;
+    }
+    estado.animais[chip] = atual;
+  }
+}
+
+// Chips de animais ativos (entraram e nao sairam) registrados pelo app.
+function chipsAtivos(estado) {
+  return Object.entries(estado.animais || {})
+    .filter(([, v]) => v && !v.saida)
+    .map(([chip]) => chip);
 }
 
 function maisDias(dataYmd, dias) {
@@ -123,6 +153,13 @@ export default {
         const fazenda = fazendaDe(url, null);
         const estado = await carregar(env, fazenda);
         return json({ ok: true, alertas: calcularAlertas(estado) });
+      }
+
+      // Chips ativos cadastrados pelo app (entradas que ainda nao sairam)
+      if (request.method === "GET" && url.pathname === "/chips") {
+        const fazenda = fazendaDe(url, null);
+        const estado = await carregar(env, fazenda);
+        return json({ ok: true, chips: chipsAtivos(estado) });
       }
 
       return json({ erro: "rota não encontrada" }, 404);
