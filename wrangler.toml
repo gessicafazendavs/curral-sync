@@ -1,0 +1,8 @@
+name = "curral-sync"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+# A ID do KV abaixo é preenchida no momento da configuração (criar o namespace no painel).
+kv_namespaces = [
+  { binding = "SYNC", id = "PREENCHER_ID_DO_KV" }
+]
