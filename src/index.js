@@ -67,7 +67,7 @@ function aplicarManejo(estado, body) {
     const chip = a && a.chip != null ? String(a.chip).replace(/\D/g, "") : "";
     if (chip.length < 8) continue;
     const atual = estado.animais[chip] || { entrada: "", saida: "", peso: null };
-    if (tipo === "entrada") {
+    if (tipo === "entrada" || tipo === "nascimento") {
       atual.entrada = data || atual.entrada; atual.saida = "";
       if (a.peso != null) atual.peso = a.peso;
     } else if (tipo === "saida") {
