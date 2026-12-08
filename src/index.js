@@ -181,6 +181,22 @@ export default {
       return json({ ok: true, servico: "curral-sync" });
     }
 
+    // Transferência temporária de arquivo (uso interno de migração; expira em 1h)
+    if (url.pathname.startsWith("/tmp/")) {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const chave = "tmp:" + url.pathname.slice(5);
+      if (request.method === "POST") {
+        await env.SYNC.put(chave, await request.text(), { expirationTtl: 3600 });
+        return json({ ok: true });
+      }
+      if (request.method === "GET") {
+        const v = await env.SYNC.get(chave);
+        return v != null
+          ? new Response(v, { headers: { "Content-Type": "text/plain; charset=utf-8", ...CORS } })
+          : json({ erro: "não encontrado" }, 404);
+      }
+    }
+
     // Área "Aplicativo" para abrir dentro do site Gado (somente leitura dos dados do app)
     if (url.pathname === "/curral" || url.pathname === "/aplicativo") {
       return html(PAGINA);
