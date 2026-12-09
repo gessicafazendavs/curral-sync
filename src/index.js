@@ -50,8 +50,8 @@ th,td{padding:9px 11px;border-top:1px solid var(--line);text-align:left}th{backg
 <div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div>
 <div class="upd" id="upd"></div>
 <script>
-var D={iatf:{},log:[],animais:{},alertas:[]};
-var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM"],["contagem","CONTAGEM"],["iatf","IATF"],["confinamento","CONFINAMENTO"]];
+var D={iatf:{},log:[],animais:{},cadastros:[],alertas:[]};
+var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM"],["contagem","CONTAGEM"],["cadastros","CADASTROS"],["iatf","IATF"],["confinamento","CONFINAMENTO"]];
 var atual="entrada";
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function dt(s){if(!s)return"—";var p=String(s).split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:s;}
@@ -76,6 +76,7 @@ function render(){
  else if(atual==="pesagem"){var pes=filtroCodigo(an.filter(function(a){return a.peso!=null&&a.peso!=="";}));var gp=agruparCodigo(pes,"entrada");h=buscaBox()+cards([["Pesados",pes.length],["Lotes",gp.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total"],gp.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.motivo||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}
  else if(atual==="contagem"){h=relatorioLog("contagem");}
  else if(atual==="iatf"){var lotes=Object.keys(D.iatf||{});var al=(D.alertas||[]);h="";for(var i=0;i<al.length;i++)h+='<div class="al">'+esc(al[i])+"</div>";h+=tabela(["Lote","Implante","Hormônio","Inseminação","Ultrassom"],lotes.map(function(L){var x=D.iatf[L];return [esc(L),dt(x.implante),dt(x.hormonio),dt(x.inseminacao),dt(x.ultrassom)];}));}
+ else if(atual==="cadastros"){var cad=(D.cadastros||[]).slice().reverse();h=cards([["Cadastros",cad.length]])+tabela(["Tipo","Nome","CPF/CNPJ","Telefone","Obs","Responsável"],cad.map(function(e){return [esc(e.tipo||""),esc(e.nome||""),esc(e.documento||""),esc(e.telefone||""),esc(e.obs||""),esc(e.responsavel||"")];}));}
  else if(atual==="confinamento"){h='<p class="empty">Confinamento — em breve.</p>';}
  c.innerHTML=h;
 }
@@ -254,6 +255,7 @@ export default {
         iatf: estado.iatf || {},
         log: estado.log || [],
         animais: estado.animais || {},
+        cadastros: estado.cadastros || [],
         alertas: calcularAlertas(estado),
         chips: chipsAtivos(estado),
       });
@@ -282,6 +284,23 @@ export default {
         if (estado.log.length > 1000) estado.log = estado.log.slice(-1000);
         await salvar(env, fazenda, estado);
         return json({ ok: true, alertas: calcularAlertas(estado) });
+      }
+
+      if (request.method === "POST" && url.pathname === "/cadastro") {
+        let body;
+        try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
+        const fazenda = fazendaDe(url, body);
+        const estado = await carregar(env, fazenda);
+        if (!Array.isArray(estado.cadastros)) estado.cadastros = [];
+        estado.cadastros.push({
+          tipo: String(body.tipo || ""), nome: String(body.nome || ""),
+          documento: String(body.documento || ""), telefone: String(body.telefone || ""),
+          obs: String(body.obs || ""), responsavel: String(body.responsavel || ""),
+          ts: new Date().toISOString(),
+        });
+        if (estado.cadastros.length > 2000) estado.cadastros = estado.cadastros.slice(-2000);
+        await salvar(env, fazenda, estado);
+        return json({ ok: true });
       }
 
       if (request.method === "GET" && url.pathname === "/estado") {
