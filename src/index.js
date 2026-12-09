@@ -188,6 +188,12 @@ function chipsAtivos(estado) {
     .map(([chip]) => chip);
 }
 
+function chipsComSaida(estado) {
+  return Object.entries(estado.animais || {})
+    .filter(([, v]) => v && v.saida)
+    .map(([chip]) => chip);
+}
+
 // Quantas vezes o chip deu "vazia" nos ultimos N meses (regra de descarte).
 function vaziasRecentes(estado, chip, meses) {
   const c = String(chip || "").replace(/\D/g, "");
@@ -367,6 +373,12 @@ export default {
         const fazenda = fazendaDe(url, null);
         const estado = await carregar(env, fazenda);
         return json({ ok: true, chips: chipsAtivos(estado) });
+      }
+
+      if (request.method === "GET" && url.pathname === "/chips-saida") {
+        const fazenda = fazendaDe(url, null);
+        const estado = await carregar(env, fazenda);
+        return json({ ok: true, chips: chipsComSaida(estado) });
       }
 
       // Historico de ultrassom de um chip: quantas vezes deu vazia nos ultimos N meses
