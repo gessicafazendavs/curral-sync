@@ -169,7 +169,8 @@ function aplicarManejo(estado, body) {
     if (obsLote) atual.obs = obsLote;
     if (respLote) atual.responsavel = respLote;
     if (compradorLote) atual.comprador = compradorLote;
-    if (racaLote) atual.raca = racaLote;
+    const racaAnimal = a && a.raca ? String(a.raca) : "";
+    if (racaAnimal || racaLote) atual.raca = racaAnimal || racaLote;
     estado.animais[chip] = atual;
   }
 }
