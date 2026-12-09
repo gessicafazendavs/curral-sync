@@ -57,7 +57,7 @@ th,td{padding:9px 11px;border-top:1px solid var(--line);text-align:left}th{backg
 <div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div>
 <div class="upd" id="upd"></div>
 <script>
-var D={iatf:{},log:[],animais:{},cadastros:[],alertas:[]};
+var D={iatf:{},log:[],animais:{},cadastros:[],saidas:[],alertas:[]};
 var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM"],["contagem","CONTAGEM"],["cadastros","CADASTROS"],["iatf","IATF"],["estoque","TOTAL DE ANIMAIS"],["confinamento","CONFINAMENTO"]];
 var atual="entrada";
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -95,7 +95,7 @@ function render(){
  else if(atual==="contagem"){h=relatorioLog("contagem");}
  else if(atual==="iatf"){var lotes=Object.keys(D.iatf||{});var al=(D.alertas||[]);h="";for(var i=0;i<al.length;i++)h+='<div class="al">'+esc(al[i])+"</div>";h+=tabela(["Lote","Implante","Hormônio","Inseminação","Ultrassom"],lotes.map(function(L){var x=D.iatf[L];return [esc(L),dt(x.implante),dt(x.hormonio),dt(x.inseminacao),dt(x.ultrassom)];}));}
  else if(atual==="cadastros"){var cad=(D.cadastros||[]).slice().reverse();h=formCadastro()+cards([["Cadastros",cad.length]])+buscaCadastroBox()+tabela(["Tipo","Nome","CPF/CNPJ","Telefone","Obs","Responsável","Ação"],cad.map(function(e){return [esc(e.tipo||""),esc(e.nome||""),esc(e.documento||""),esc(e.telefone||""),esc(e.obs||""),esc(e.responsavel||""),'<button data-edit="'+esc(e.ts||e.id||"")+'">Editar</button>'];}));}
- else if(atual==="estoque"){var es=animaisArr();es.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.entrada||"").localeCompare(x.entrada||"");});var ativos=es.filter(function(a){return !a.saida;}).length;h=filtrosBar(true)+cardsMini([["Total",es.length],["Ativos",ativos],["Inativos",es.length-ativos]])+tabela(["Código","Situação","Chip","Motivo","Comprador","Raça","Data","Saída","Peso"],es.map(function(a){return [esc(a.codigo||""),(a.saida?"INATIVO":"ATIVO"),esc(a.chip),esc(a.motivo||""),esc(a.comprador||""),esc(a.raca||""),dt(a.entrada),dt(a.saida),kg(a.peso)];}));}
+ else if(atual==="estoque"){var ativos=animaisArr().filter(function(a){return !a.saida;}).map(function(a){return {sit:"ATIVO",codigo:a.codigo,chip:a.chip,motivo:a.motivo,comprador:a.comprador,raca:a.raca,data:a.entrada,saida:"",peso:a.peso};});var inativos=(D.saidas||[]).map(function(s){return {sit:"INATIVO",codigo:s.codigo,chip:s.chip,motivo:s.motivo,comprador:s.comprador,raca:s.raca,data:s.data,saida:s.data,peso:s.peso};});var todos=ativos.concat(inativos);todos.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});h=filtrosBar(true)+cardsMini([["Ativos",ativos.length],["Inativos (vendidos)",inativos.length],["Total",todos.length]])+tabela(["Código","Situação","Chip","Motivo","Comprador","Raça","Data","Saída","Peso"],todos.map(function(a){return [esc(a.codigo||""),a.sit,esc(a.chip),esc(a.motivo||""),esc(a.comprador||""),esc(a.raca||""),dt(a.data),dt(a.saida),kg(a.peso)];}));}
  else if(atual==="confinamento"){h='<p class="empty">Confinamento — em breve.</p>';}
  c.innerHTML=h;
  try{aplicarFiltros();}catch(e){}
@@ -117,6 +117,7 @@ async function carregar(env, fazenda) {
     const o = JSON.parse(txt);
     if (!o.iatf) o.iatf = {};
     if (!Array.isArray(o.log)) o.log = [];
+    if (!Array.isArray(o.saidas)) o.saidas = [];
     return o;
   } catch {
     return { iatf: {}, log: [] };
@@ -181,6 +182,16 @@ function aplicarManejo(estado, body) {
       atual.motivo = tipo === "nascimento" ? "NASCIMENTO" : (motivoEntrada || atual.motivo || "COMPRA");
     } else if (tipo === "saida") {
       atual.saida = data || atual.saida;
+      if (!Array.isArray(estado.saidas)) estado.saidas = [];
+      estado.saidas.push({
+        chip: chip, data: atual.saida,
+        codigo: codigoLote || atual.codigo || "",
+        comprador: compradorLote || atual.comprador || "",
+        responsavel: respLote || atual.responsavel || "",
+        raca: atual.raca || "", motivo: atual.motivo || "",
+        peso: (a.peso != null ? a.peso : atual.peso),
+      });
+      if (estado.saidas.length > 5000) estado.saidas = estado.saidas.slice(-5000);
     } else if (tipo === "pesagem" || tipo === "contagem") {
       if (a.peso != null) atual.peso = a.peso;
       if (!atual.entrada) atual.entrada = data;
@@ -289,6 +300,7 @@ export default {
         log: estado.log || [],
         animais: estado.animais || {},
         cadastros: estado.cadastros || [],
+        saidas: estado.saidas || [],
         alertas: calcularAlertas(estado),
         chips: chipsAtivos(estado),
       });
