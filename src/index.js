@@ -61,7 +61,8 @@ function filtroCodigo(arr){var q=(window.__buscaCodigo||"").trim();if(!q)return 
 function tabela(cols,linhas){if(!linhas.length)return '<p class="empty">Nada lançado pelo app ainda.</p>';var h="<table><tr>";for(var i=0;i<cols.length;i++)h+="<th>"+cols[i]+"</th>";h+="</tr>";for(var j=0;j<linhas.length;j++){h+="<tr>";for(var k=0;k<linhas[j].length;k++)h+="<td>"+linhas[j][k]+"</td>";h+="</tr>";}return h+"</table>";}
 function logDe(tipo){return (D.log||[]).filter(function(e){return e.tipo===tipo;}).slice().reverse();}
 function cards(arr){var h='<div class="cards">';for(var i=0;i<arr.length;i++)h+='<div class="card"><span>'+arr[i][0]+'</span><strong>'+arr[i][1]+'</strong></div>';return h+'</div>';}
-function buscaBox(){return '<div style="margin:8px 0"><input placeholder="Buscar por código e tecla Enter" value="'+esc(window.__buscaCodigo||"")+'" onchange="window.__buscaCodigo=this.value;render();" style="padding:8px;width:220px">'+(window.__buscaCodigo?' <button onclick="window.__buscaCodigo=\'\';render();">limpar</button>':'')+'</div>';}
+function buscaBox(){return '<div style="margin:8px 0"><input placeholder="Buscar por código e tecla Enter" value="'+esc(window.__buscaCodigo||"")+'" onchange="window.__buscaCodigo=this.value;render();" style="padding:8px;width:220px">'+(window.__buscaCodigo?' <button onclick="limparBusca()">limpar</button>':'')+'</div>';}
+function limparBusca(){window.__buscaCodigo="";render();}
 function render(){
  var t=document.getElementById("tabs");t.innerHTML="";
  MENUS.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1];b.onclick=function(){atual=m[0];render();};t.appendChild(b);});
