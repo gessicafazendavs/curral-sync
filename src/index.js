@@ -160,7 +160,7 @@ function calcularAlertas(estado) {
     if (l.implante && !l.hormonio) { const x = maisDias(l.implante, 7); if (x) out.push(`LOTE ${lote} — FAZER HORMÔNIO: ${x}`); }
     if (l.implante && !l.inseminacao) { const x = maisDias(l.implante, 8); if (x) out.push(`LOTE ${lote} — FAZER INSEMINAÇÃO: ${x}`); }
     if (l.inseminacao && !l.ultrassom) { const x = maisDias(l.inseminacao, 38); if (x) out.push(`LOTE ${lote} — FAZER ULTRASSOM: ${x}`); }
-    if (l.inseminacao) { const a = maisDias(l.inseminacao, 280), b = maisDias(l.inseminacao, 290); if (a && b) out.push(`LOTE ${lote} — PARTO PREVISTO: ${a} a ${b}`); }
+    if (l.inseminacao) { const a = maisDias(l.inseminacao, 280), b = maisDias(l.inseminacao, 290); if (a && b) { const pasto = b.split("/")[1] || ""; out.push(`LOTE ${lote} — PARTO PREVISTO: ${a} a ${b} — LEVAR PRO PASTO ${pasto}`); } }
   }
   return out;
 }
