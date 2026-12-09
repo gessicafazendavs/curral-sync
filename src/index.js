@@ -163,6 +163,7 @@ function aplicarManejo(estado, body) {
       atual.entrada = data || atual.entrada; atual.saida = "";
       if (a.peso != null) atual.peso = a.peso;
       if (a.sexo) atual.sexo = a.sexo;
+      if (a.idade) atual.idade = a.idade;
       atual.motivo = tipo === "nascimento" ? "NASCIMENTO" : (motivoEntrada || atual.motivo || "COMPRA");
     } else if (tipo === "saida") {
       atual.saida = data || atual.saida;
