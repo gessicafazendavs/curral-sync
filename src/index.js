@@ -65,15 +65,16 @@ function logDe(tipo){return (D.log||[]).filter(function(e){return e.tipo===tipo;
 function cards(arr){var h='<div class="cards">';for(var i=0;i<arr.length;i++)h+='<div class="card"><span>'+arr[i][0]+'</span><strong>'+arr[i][1]+'</strong></div>';return h+'</div>';}
 function buscaBox(){return '<div style="margin:8px 0"><input placeholder="Buscar por código e tecla Enter" value="'+esc(window.__buscaCodigo||"")+'" onchange="window.__buscaCodigo=this.value;render();" style="padding:8px;width:220px">'+(window.__buscaCodigo?' <button onclick="limparBusca()">limpar</button>':'')+'</div>';}
 function limparBusca(){window.__buscaCodigo="";render();}
+function relatorioLog(tipo){var ev=filtroCodigo(logDe(tipo));ev.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});return buscaBox()+cards([["Lançamentos",ev.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total"],ev.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.motivo||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0)];}));}
 function render(){
  var t=document.getElementById("tabs");t.innerHTML="";
  MENUS.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1];b.onclick=function(){atual=m[0];render();};t.appendChild(b);});
  var c=document.getElementById("conteudo");var an=animaisArr();var h="";
  if(atual==="entrada"){var at=filtroCodigo(an.filter(function(a){return a.entrada&&!a.saida;}));var ge=agruparCodigo(at,"entrada");h=buscaBox()+cards([["Animais ativos",at.length],["Lotes",ge.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total"],ge.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.motivo||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}
- else if(atual==="saida"){var sa=filtroCodigo(an.filter(function(a){return a.saida;}));sa.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.saida||"").localeCompare(x.saida||"");});h=buscaBox()+cards([["Saídas",sa.length]])+tabela(["Código","Chip","Entrada","Saída"],sa.map(function(a){return [esc(a.codigo||""),esc(a.chip),dt(a.entrada),dt(a.saida)];}));}
- else if(atual==="nascimento"){var lg=logDe("nascimento");h=cards([["Lançamentos",lg.length]])+tabela(["Data","Animais no lote"],lg.map(function(e){return [dt(e.data),e.n];}));}
- else if(atual==="pesagem"){var pes=filtroCodigo(an.filter(function(a){return a.peso!=null&&a.peso!=="";}));var gp=agruparCodigo(pes,"entrada");h=buscaBox()+cards([["Pesados",pes.length],["Lotes",gp.length]])+tabela(["Código","Data","Responsável","Qtde","Peso total"],gp.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}
- else if(atual==="contagem"){var lc=logDe("contagem");h=cards([["Contagens",lc.length]])+tabela(["Data","Animais"],lc.map(function(e){return [dt(e.data),e.n];}));}
+ else if(atual==="saida"){var sa=filtroCodigo(an.filter(function(a){return a.saida;}));var gs=agruparCodigo(sa,"saida");h=buscaBox()+cards([["Saídas",sa.length],["Lotes",gs.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total"],gs.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.motivo||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}
+ else if(atual==="nascimento"){h=relatorioLog("nascimento");}
+ else if(atual==="pesagem"){var pes=filtroCodigo(an.filter(function(a){return a.peso!=null&&a.peso!=="";}));var gp=agruparCodigo(pes,"entrada");h=buscaBox()+cards([["Pesados",pes.length],["Lotes",gp.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total"],gp.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.motivo||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}
+ else if(atual==="contagem"){h=relatorioLog("contagem");}
  else if(atual==="iatf"){var lotes=Object.keys(D.iatf||{});var al=(D.alertas||[]);h="";for(var i=0;i<al.length;i++)h+='<div class="al">'+esc(al[i])+"</div>";h+=tabela(["Lote","Implante","Hormônio","Inseminação","Ultrassom"],lotes.map(function(L){var x=D.iatf[L];return [esc(L),dt(x.implante),dt(x.hormonio),dt(x.inseminacao),dt(x.ultrassom)];}));}
  else if(atual==="confinamento"){h='<p class="empty">Confinamento — em breve.</p>';}
  c.innerHTML=h;
@@ -268,8 +269,14 @@ export default {
         const fazenda = fazendaDe(url, body);
         const estado = await carregar(env, fazenda);
         aplicarManejo(estado, body);
+        const somaPesoLog = (Array.isArray(body.animais) ? body.animais : []).reduce(function (s, a) {
+          const p = parseFloat(String(a && a.peso).replace(",", "."));
+          return s + (isNaN(p) ? 0 : p);
+        }, 0);
         estado.log.push({
           tipo: body.tipo || "", lote: String(body.lote || ""), data: String(body.data || ""),
+          codigo: String(body.codigo || ""), motivo: String(body.motivo || ""), responsavel: String(body.responsavel || ""),
+          pesoTotal: somaPesoLog,
           n: Array.isArray(body.animais) ? body.animais.length : 0, ts: new Date().toISOString(),
         });
         if (estado.log.length > 1000) estado.log = estado.log.slice(-1000);
