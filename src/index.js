@@ -119,6 +119,20 @@ function aplicarManejo(estado, body) {
     }
   }
 
+  // Historico de ultrassom por chip (pra regra de descarte: 3x vazia em 9 meses)
+  if (tipo === "iatf_ultrassom") {
+    if (!estado.ultra) estado.ultra = {};
+    for (const a of (Array.isArray(body.animais) ? body.animais : [])) {
+      const chip = a && a.chip != null ? String(a.chip).replace(/\D/g, "") : "";
+      if (chip.length < 8) continue;
+      const r = String(a.resultado || "").toLowerCase().indexOf("vazia") >= 0 ? "vazia" : "prenha";
+      const h = estado.ultra[chip] || [];
+      h.push({ d: data, r });
+      if (h.length > 12) h.splice(0, h.length - 12);
+      estado.ultra[chip] = h;
+    }
+  }
+
   // Registro de animais por chip (entrada/saida/pesagem/contagem)
   const lista = Array.isArray(body.animais) ? body.animais : [];
   for (const a of lista) {
@@ -144,6 +158,20 @@ function chipsAtivos(estado) {
   return Object.entries(estado.animais || {})
     .filter(([, v]) => v && !v.saida)
     .map(([chip]) => chip);
+}
+
+// Quantas vezes o chip deu "vazia" nos ultimos N meses (regra de descarte).
+function vaziasRecentes(estado, chip, meses) {
+  const c = String(chip || "").replace(/\D/g, "");
+  const h = (estado.ultra && estado.ultra[c]) || [];
+  const lim = new Date(); lim.setMonth(lim.getMonth() - meses);
+  const datas = [];
+  for (const e of h) {
+    if (!e || e.r !== "vazia") continue;
+    const d = new Date(String(e.d) + "T00:00:00");
+    if (!isNaN(d.getTime()) && d >= lim) datas.push(e.d);
+  }
+  return { n: datas.length, datas };
 }
 
 function maisDias(dataYmd, dias) {
@@ -253,6 +281,15 @@ export default {
         const fazenda = fazendaDe(url, null);
         const estado = await carregar(env, fazenda);
         return json({ ok: true, chips: chipsAtivos(estado) });
+      }
+
+      // Historico de ultrassom de um chip: quantas vezes deu vazia nos ultimos N meses
+      if (request.method === "GET" && url.pathname === "/ultra-chip") {
+        const fazenda = fazendaDe(url, null);
+        const estado = await carregar(env, fazenda);
+        const meses = Number(url.searchParams.get("meses") || "9") || 9;
+        const r = vaziasRecentes(estado, url.searchParams.get("chip") || "", meses);
+        return json({ ok: true, vazias: r.n, datas: r.datas, meses });
       }
 
       return json({ erro: "rota não encontrada" }, 404);
