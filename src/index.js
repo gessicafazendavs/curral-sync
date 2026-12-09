@@ -134,6 +134,7 @@ function aplicarManejo(estado, body) {
   }
 
   // Registro de animais por chip (entrada/saida/pesagem/contagem)
+  const motivoEntrada = body.motivo ? String(body.motivo) : "";
   const lista = Array.isArray(body.animais) ? body.animais : [];
   for (const a of lista) {
     const chip = a && a.chip != null ? String(a.chip).replace(/\D/g, "") : "";
@@ -143,6 +144,7 @@ function aplicarManejo(estado, body) {
       atual.entrada = data || atual.entrada; atual.saida = "";
       if (a.peso != null) atual.peso = a.peso;
       if (a.sexo) atual.sexo = a.sexo;
+      atual.motivo = tipo === "nascimento" ? "NASCIMENTO" : (motivoEntrada || atual.motivo || "COMPRA");
     } else if (tipo === "saida") {
       atual.saida = data || atual.saida;
     } else if (tipo === "pesagem" || tipo === "contagem") {
