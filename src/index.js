@@ -82,7 +82,7 @@ function render(){
  else if(atual==="confinamento"){h='<p class="empty">Confinamento — em breve.</p>';}
  c.innerHTML=h;
 }
-function carregar(){fetch("/curral/dados"+location.search).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){D=j;document.getElementById("upd").textContent="Atualizado agora • dados do app (curral-sync)";render();}}).catch(function(){});}
+function carregar(){fetch("/curral/dados"+location.search).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){D=j;document.getElementById("upd").textContent="Atualizado agora • dados do app (curral-sync)";var ae=document.activeElement;var digitando=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);if(!digitando)render();}}).catch(function(){});}
 carregar();setInterval(carregar,5000);
 </script></body></html>`;
 
