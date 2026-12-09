@@ -29,7 +29,8 @@ const PAGINA = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>CURRAL — Fazenda VS</title>
 <style>
 :root{--green:#214f39;--pale:#e9f0e5;--line:#d9e1d6;--red:#923428;--muted:#526359}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#192e27;background:#f5f6ef}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#192e27;background:#f5f6ef;text-transform:uppercase}
+input[type=password],input[type=email],input[type=url]{text-transform:none}
 header{background:var(--green);color:#fff;padding:14px 18px;font-weight:700;letter-spacing:.02em}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px;background:#fff;border-bottom:1px solid var(--line)}
 .tab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;font-size:14px;font-weight:600;cursor:pointer;color:var(--muted)}
