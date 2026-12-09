@@ -127,6 +127,7 @@ function aplicarManejo(estado, body) {
     if (tipo === "entrada" || tipo === "nascimento") {
       atual.entrada = data || atual.entrada; atual.saida = "";
       if (a.peso != null) atual.peso = a.peso;
+      if (a.sexo) atual.sexo = a.sexo;
     } else if (tipo === "saida") {
       atual.saida = data || atual.saida;
     } else if (tipo === "pesagem" || tipo === "contagem") {
