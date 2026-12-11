@@ -62,10 +62,8 @@ main .tabs{border-top:none}
 @media(max-width:640px){.layout{grid-template-columns:1fr}.side{min-height:0}}
 </style></head><body>
 <header style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>CURRAL — FAZENDA VS</span><button onclick="apagarTudo()" style="background:var(--red);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;text-transform:uppercase">APAGAR TUDO</button></header>
-<div class="layout">
-<aside class="side"><a class="voltar" href="https://fazenda-vs.gessicafazendavs.workers.dev" onclick="voltarSistemas(event)">⟵ VOLTAR AOS SISTEMAS</a><div class="sidemenu" id="tabsbot"></div></aside>
-<main><div class="tabs" id="tabs"></div><div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div></main>
-</div>
+<div class="tabs" id="tabs"></div>
+<div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div>
 <div class="upd" id="upd"></div>
 <script>
 var D={iatf:{},log:[],animais:{},cadastros:[],saidas:[],alertas:[]};
@@ -137,6 +135,7 @@ function render(){
 }
 function carregar(){fetch("/curral/dados"+location.search).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){D=j;document.getElementById("upd").textContent="Atualizado agora • dados do app (curral-sync)";var ae=document.activeElement;var digitando=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);if(!digitando)render();}}).catch(function(){});}
 document.addEventListener("click",function(ev){var t=ev.target;if(t&&t.getAttribute){var id=t.getAttribute("data-edit");if(id)editCadastro(id);var le=t.getAttribute("data-lote-edit");if(le){var a=le.split("|");editarLote(a[0],a.slice(1).join("|"));}var ld=t.getAttribute("data-lote-del");if(ld){var b=ld.split("|");excluirLote(b[0],b.slice(1).join("|"));}var cd=t.getAttribute("data-chip-del");if(cd!=null&&cd!=="")excluirChip(parseInt(cd,10));}});
+window.addEventListener("message",function(e){if(e&&e.data&&e.data.curralTab){atual=e.data.curralTab;window.__loteEdit=null;render();}});
 carregar();setInterval(carregar,5000);
 </script></body></html>`;
 
