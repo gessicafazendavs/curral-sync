@@ -105,7 +105,7 @@ function render(){
  var c=document.getElementById("conteudo");var an=animaisArr();var h="";
  if(atual==="entrada"){var EL=(D.entradasLotes||[]);if(EL.length){var elf=EL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totQ=EL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=filtrosBar()+cardsMini([["Lotes",EL.length],["Animais",totQ]])+tabela(["Código","Data","Motivo","Qtde"],elf.map(function(l){return [esc(l.codigo),dt(l.data),esc(l.motivo||""),(Number(l.qtd)||0)];}));}else{var at=filtroCodigo(an.filter(function(a){return a.entrada&&!a.saida;}));var ge=agruparCodigo(at,"entrada");h=filtrosBar()+cardsMini([["Animais ativos",at.length],["Lotes",ge.length]])+tabela(["Código","Data","Motivo","Comprador","Raça","Responsável","Qtde","Peso total"],ge.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.motivo||""),esc(g.comprador||""),esc(g.raca||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}}
  else if(atual==="saida"){var SL=(D.saidasLotes||[]);if(SL.length){var slf=SL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totS=SL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=filtrosBar()+cardsMini([["Lotes",SL.length],["Animais",totS]])+tabela(["Código","Data","Motivo","Qtde"],slf.map(function(l){return [esc(l.codigo),dt(l.data),esc(l.motivo||""),(Number(l.qtd)||0)];}));}else{var sa=filtroCodigo(an.filter(function(a){return a.saida;}));var gs=agruparCodigo(sa,"saida");h=filtrosBar()+cardsMini([["Saídas",sa.length],["Lotes",gs.length]])+tabela(["Código","Data","Comprador","Responsável","Qtde","Peso total"],gs.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.comprador||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}}
- else if(atual==="nascimento"){var en=filtroCodigo(logDe("nascimento"));en.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});h=filtrosBar()+cardsMini([["Lançamentos",en.length]])+tabela(["Código","Data","Raça","Responsável","Qtde","Peso total"],en.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.raca||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0)];}));}
+ else if(atual==="nascimento"){var NL=(D.nascimentosLotes||[]);if(NL.length){var nlf=NL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totN=NL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=filtrosBar()+cardsMini([["Lotes",NL.length],["Nascidos",totN]])+tabela(["Código","Data","Qtde"],nlf.map(function(l){return [esc(l.codigo),dt(l.data),(Number(l.qtd)||0)];}));}else{var en=filtroCodigo(logDe("nascimento"));en.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});h=filtrosBar()+cardsMini([["Lançamentos",en.length]])+tabela(["Código","Data","Raça","Responsável","Qtde","Peso total"],en.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.raca||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0)];}));}}
  else if(atual==="pesagem"){h=relatorioLog("pesagem");}
  else if(atual==="contagem"){h=relatorioLog("contagem");}
  else if(atual==="iatf"){var lotes=Object.keys(D.iatf||{});var al=(D.alertas||[]);h="";for(var i=0;i<al.length;i++)h+='<div class="al">'+esc(al[i])+"</div>";h+=tabela(["Lote","Implante","Hormônio","Inseminação","Ultrassom"],lotes.map(function(L){var x=D.iatf[L];return [esc(L),dt(x.implante),dt(x.hormonio),dt(x.inseminacao),dt(x.ultrassom)];}));}
@@ -319,6 +319,7 @@ export default {
         saidas: estado.saidas || [],
         entradasLotes: estado.entradasLotes || [],
         saidasLotes: estado.saidasLotes || [],
+        nascimentosLotes: estado.nascimentosLotes || [],
         alertas: calcularAlertas(estado),
         chips: chipsAtivos(estado),
       });
@@ -443,6 +444,24 @@ export default {
       return json({ ok: true, total: estado.saidasLotes.length });
     }
 
+    // Importar lotes de NASCIMENTO (código, data, qtd) — SUBSTITUI a lista.
+    if (request.method === "POST" && url.pathname === "/curral/nascimentos-lotes-importar") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      let body;
+      try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
+      const fazenda = fazendaDe(url, body);
+      const estado = await carregar(env, fazenda);
+      const lista = Array.isArray(body.lotes) ? body.lotes : [];
+      estado.nascimentosLotes = lista.map((l) => ({
+        codigo: String(l.codigo != null ? l.codigo : ""),
+        data: String(l.data || ""),
+        motivo: String(l.motivo || "NASCIMENTO"),
+        qtd: Number(l.qtd) || 0,
+      })).filter((l) => l.codigo);
+      await salvar(env, fazenda, estado);
+      return json({ ok: true, total: estado.nascimentosLotes.length });
+    }
+
     if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
     if (!autorizado(request, env)) return json({ erro: "token inválido" }, 401);
 
@@ -451,7 +470,7 @@ export default {
       if (request.method === "POST" && url.pathname === "/curral/zerar") {
         const fazenda = fazendaDe(url, null);
         const estado = await carregar(env, fazenda);
-        await salvar(env, fazenda, { iatf: {}, log: [], animais: {}, saidas: [], cadastros: (estado.cadastros || []), entradasLotes: (estado.entradasLotes || []), saidasLotes: (estado.saidasLotes || []) });
+        await salvar(env, fazenda, { iatf: {}, log: [], animais: {}, saidas: [], cadastros: (estado.cadastros || []), entradasLotes: (estado.entradasLotes || []), saidasLotes: (estado.saidasLotes || []), nascimentosLotes: (estado.nascimentosLotes || []) });
         return json({ ok: true });
       }
       if (request.method === "POST" && url.pathname === "/manejo") {
