@@ -345,14 +345,33 @@ export default {
       return json({ ok: true });
     }
 
+    // Importar cadastros (clientes/fornecedores) de uma vez: SUBSTITUI a lista toda
+    if (request.method === "POST" && url.pathname === "/curral/cadastros-importar") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      let body;
+      try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
+      const fazenda = fazendaDe(url, body);
+      const estado = await carregar(env, fazenda);
+      const lista = Array.isArray(body.cadastros) ? body.cadastros : [];
+      estado.cadastros = lista.map((c) => ({
+        ts: new Date().toISOString() + "-" + Math.random().toString(36).slice(2, 7),
+        tipo: String(c.tipo || ""), nome: String(c.nome || ""),
+        documento: String(c.documento || ""), telefone: String(c.telefone || ""),
+        obs: String(c.obs || ""), responsavel: String(c.responsavel || ""),
+      })).filter((c) => c.nome.trim());
+      await salvar(env, fazenda, estado);
+      return json({ ok: true, total: estado.cadastros.length });
+    }
+
     if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
     if (!autorizado(request, env)) return json({ erro: "token inválido" }, 401);
 
     try {
-      // Zerar o curral: apaga TODOS os lançamentos da fazenda (botao APAGAR TUDO na pagina)
+      // Zerar o curral: apaga os LANÇAMENTOS da fazenda, mas MANTEM os cadastros (clientes/fornecedores)
       if (request.method === "POST" && url.pathname === "/curral/zerar") {
         const fazenda = fazendaDe(url, null);
-        await env.SYNC.delete("estado:" + fazenda);
+        const estado = await carregar(env, fazenda);
+        await salvar(env, fazenda, { iatf: {}, log: [], animais: {}, saidas: [], cadastros: (estado.cadastros || []) });
         return json({ ok: true });
       }
       if (request.method === "POST" && url.pathname === "/manejo") {
