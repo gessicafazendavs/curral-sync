@@ -110,11 +110,13 @@ function salvarCadastro(){var nome=(document.getElementById("cadNome").value||""
 function relatorioLog(tipo){var ev=filtroCodigo(logDe(tipo));ev.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});var fe=(window.__loteEdit&&window.__loteEdit.fonte===tipo)?formEditLote():"";return fe+filtrosBar()+cardsMini([["Lançamentos",ev.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total","Ações"],ev.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.motivo||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0),acoesLote(tipo,e.ts)];}));}
 function acoesLote(fonte,key){var k=fonte+"|"+key;return '<button data-lote-edit="'+esc(k)+'" style="padding:3px 8px;margin-right:4px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer">Editar</button><button data-lote-del="'+esc(k)+'" style="padding:3px 8px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer">Excluir</button>';}
 function acharLote(fonte,key){if(fonte==="entrada")return (D.entradasLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];if(fonte==="saida")return (D.saidasLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];if(fonte==="nascimento")return (D.nascimentosLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];return (D.log||[]).filter(function(e){return e.tipo===fonte&&e.ts===key;})[0];}
-function editarLote(fonte,key){var r=acharLote(fonte,key);if(!r){alert("Lote não encontrado.");return;}window.__loteEdit={fonte:fonte,key:key,rec:r};render();window.scrollTo(0,0);}
+function editarLote(fonte,key){var r=acharLote(fonte,key);if(!r){alert("Lote não encontrado.");return;}window.__loteEdit={fonte:fonte,key:key,rec:r,animais:null,comprador:r.comprador||"",motivo:r.motivo||""};if(fonte==="pesagem"||fonte==="contagem"){render();window.scrollTo(0,0);return;}var qs=location.search||"?fazenda=VS";fetch("/curral/lote-animais"+qs+"&fonte="+encodeURIComponent(fonte)+"&codigo="+encodeURIComponent(key)).then(function(x){return x.json();}).then(function(j){window.__loteEdit.animais=(j&&j.animais)||[];if(j&&j.comprador!=null)window.__loteEdit.comprador=j.comprador;if(j&&j.motivo!=null)window.__loteEdit.motivo=j.motivo;render();window.scrollTo(0,0);}).catch(function(){window.__loteEdit.animais=[];render();window.scrollTo(0,0);});}
 function cancelarLote(){window.__loteEdit=null;render();}
+function sincPesos(){var e=window.__loteEdit;if(!e)return;if(e.animais)for(var i=0;i<e.animais.length;i++){var el=document.getElementById("pz_"+i);if(el){var v=(el.value||"").trim();e.animais[i].peso=(v===""?null:(parseFloat(v.replace(",","."))||0));}}var cp=document.getElementById("edComprador");if(cp)e.comprador=cp.value;var m=document.getElementById("edMotivo");if(m)e.motivo=m.value;}
+function excluirChip(i){var e=window.__loteEdit;if(!e||!e.animais)return;sincPesos();e.animais.splice(i,1);render();}
 function excluirLote(fonte,key){var r=acharLote(fonte,key);var nome=r?(" (código "+(r.codigo||"")+", "+dt(r.data)+")"):"";if(!confirm("EXCLUIR este lote"+nome+"? NÃO tem como desfazer."))return;fetch("/curral/lote-apagar"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fonte:fonte,key:key})}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){if(window.__loteEdit&&window.__loteEdit.key===key)window.__loteEdit=null;carregar();}else alert("Falha ao excluir.");}).catch(function(){alert("Falha ao excluir.");});}
-function formEditLote(){var e=window.__loteEdit;if(!e)return "";var r=e.rec;var isLog=(e.fonte==="pesagem"||e.fonte==="contagem");var temMotivo=(e.fonte!=="nascimento");var h='<div style="background:#fff;border:2px solid var(--green);border-radius:10px;padding:12px;margin:8px 0;display:grid;gap:8px;max-width:420px"><strong>EDITAR LOTE — CÓDIGO '+esc(r.codigo||"")+'</strong>';h+='<label style="display:grid;font-size:12px;gap:2px">Data (dd/mm/aaaa)<input id="edData" value="'+esc(dt(r.data))+'" style="padding:8px"></label>';if(temMotivo)h+='<label style="display:grid;font-size:12px;gap:2px">Motivo<input id="edMotivo" value="'+esc(r.motivo||"")+'" style="padding:8px"></label>';h+='<label style="display:grid;font-size:12px;gap:2px">Quantidade<input id="edQtd" type="number" value="'+esc(isLog?(r.n||0):(r.qtd||0))+'" style="padding:8px"></label>';h+='<div><button onclick="salvarLote()" style="padding:9px 14px;background:var(--green);color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer">Salvar</button> <button onclick="cancelarLote()" style="padding:9px 14px;cursor:pointer">Cancelar</button> <span id="edMsg"></span></div></div>';return h;}
-function salvarLote(){var e=window.__loteEdit;if(!e)return;var dataBR=(document.getElementById("edData").value||"").trim();var pp=dataBR.split("/");var dataYmd=(pp.length===3)?(pp[2]+"-"+("0"+pp[1]).slice(-2)+"-"+("0"+pp[0]).slice(-2)):dataBR;var campos={data:dataYmd,qtd:parseInt(document.getElementById("edQtd").value||"0",10)};var m=document.getElementById("edMotivo");if(m)campos.motivo=m.value;var msg=document.getElementById("edMsg");if(msg)msg.textContent="Salvando...";fetch("/curral/lote-salvar"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fonte:e.fonte,key:e.key,campos:campos})}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){window.__loteEdit=null;carregar();}else{if(msg)msg.textContent="Falha ao salvar.";}}).catch(function(){if(msg)msg.textContent="Falha ao salvar.";});}
+function formEditLote(){var e=window.__loteEdit;if(!e)return "";var r=e.rec;var isLog=(e.fonte==="pesagem"||e.fonte==="contagem");var h='<div style="background:#fff;border:2px solid var(--green);border-radius:10px;padding:12px;margin:8px 0;display:grid;gap:8px;max-width:640px"><strong>EDITAR LOTE — CÓDIGO '+esc(r.codigo||"")+'</strong>';h+='<label style="display:grid;font-size:12px;gap:2px">Data (dd/mm/aaaa)<input id="edData" value="'+esc(dt(r.data))+'" style="padding:8px"></label>';if(!isLog&&e.fonte!=="nascimento")h+='<label style="display:grid;font-size:12px;gap:2px">Motivo<input id="edMotivo" value="'+esc(e.motivo||"")+'" style="padding:8px"></label>';if(e.fonte==="entrada"||e.fonte==="saida")h+='<label style="display:grid;font-size:12px;gap:2px">'+(e.fonte==="saida"?"Comprador (cliente)":"Fornecedor")+'<input id="edComprador" value="'+esc(e.comprador||"")+'" style="padding:8px"></label>';if(isLog){h+='<label style="display:grid;font-size:12px;gap:2px">Quantidade<input id="edQtd" type="number" value="'+esc(r.n||0)+'" style="padding:8px"></label>';}else{var an=e.animais;if(an==null){h+='<div class="empty">Carregando chips…</div>';}else{h+='<div style="font-size:12px;color:var(--muted)">CHIPS DO LOTE ('+an.length+') — edite o peso ou exclua um por um</div><div style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px"><table style="margin:0"><tr><th>#</th><th>Chip</th><th>Peso (kg)</th><th>Ação</th></tr>';for(var i=0;i<an.length;i++){h+='<tr><td>'+(i+1)+'</td><td>'+esc(an[i].chip)+'</td><td><input id="pz_'+i+'" type="number" step="0.001" value="'+esc(an[i].peso==null?"":an[i].peso)+'" style="width:96px;padding:4px"></td><td><button data-chip-del="'+i+'" style="background:var(--red);color:#fff;border:0;border-radius:6px;padding:3px 8px;cursor:pointer">Excluir</button></td></tr>';}h+='</table></div>';}}h+='<div><button onclick="salvarLote()" style="padding:9px 14px;background:var(--green);color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer">Salvar</button> <button onclick="cancelarLote()" style="padding:9px 14px;cursor:pointer">Cancelar</button> <span id="edMsg"></span></div></div>';return h;}
+function salvarLote(){var e=window.__loteEdit;if(!e)return;var dataBR=(document.getElementById("edData").value||"").trim();var pp=dataBR.split("/");var dataYmd=(pp.length===3)?(pp[2]+"-"+("0"+pp[1]).slice(-2)+"-"+("0"+pp[0]).slice(-2)):dataBR;var campos={data:dataYmd};var m=document.getElementById("edMotivo");if(m)campos.motivo=m.value;var cp=document.getElementById("edComprador");if(cp)campos.comprador=cp.value;if(e.fonte==="pesagem"||e.fonte==="contagem"){campos.qtd=parseInt(document.getElementById("edQtd").value||"0",10);}else{sincPesos();campos.animais=e.animais||[];}var msg=document.getElementById("edMsg");if(msg)msg.textContent="Salvando...";fetch("/curral/lote-salvar"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fonte:e.fonte,key:e.key,campos:campos})}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){window.__loteEdit=null;carregar();}else{if(msg)msg.textContent="Falha ao salvar.";}}).catch(function(){if(msg)msg.textContent="Falha ao salvar.";});}
 function render(){
  var t=document.getElementById("tabs");t.innerHTML="";
  MENUS.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1];b.onclick=function(){atual=m[0];render();};t.appendChild(b);});
@@ -134,7 +136,7 @@ function render(){
  try{aplicarFiltros();}catch(e){}
 }
 function carregar(){fetch("/curral/dados"+location.search).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){D=j;document.getElementById("upd").textContent="Atualizado agora • dados do app (curral-sync)";var ae=document.activeElement;var digitando=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);if(!digitando)render();}}).catch(function(){});}
-document.addEventListener("click",function(ev){var t=ev.target;if(t&&t.getAttribute){var id=t.getAttribute("data-edit");if(id)editCadastro(id);var le=t.getAttribute("data-lote-edit");if(le){var a=le.split("|");editarLote(a[0],a.slice(1).join("|"));}var ld=t.getAttribute("data-lote-del");if(ld){var b=ld.split("|");excluirLote(b[0],b.slice(1).join("|"));}}});
+document.addEventListener("click",function(ev){var t=ev.target;if(t&&t.getAttribute){var id=t.getAttribute("data-edit");if(id)editCadastro(id);var le=t.getAttribute("data-lote-edit");if(le){var a=le.split("|");editarLote(a[0],a.slice(1).join("|"));}var ld=t.getAttribute("data-lote-del");if(ld){var b=ld.split("|");excluirLote(b[0],b.slice(1).join("|"));}var cd=t.getAttribute("data-chip-del");if(cd!=null&&cd!=="")excluirChip(parseInt(cd,10));}});
 carregar();setInterval(carregar,5000);
 </script></body></html>`;
 
@@ -142,6 +144,19 @@ function fazendaDe(url, body) {
   const f = (body && body.fazenda) || url.searchParams.get("fazenda") || "VS";
   return String(f).trim() || "VS";
 }
+
+// Resumo de um lote SEM a lista de animais (pro /curral/dados ficar leve).
+function loteResumo(l) {
+  return { codigo: l.codigo, data: l.data, motivo: l.motivo, qtd: l.qtd, comprador: l.comprador || "" };
+}
+// Normaliza a lista de animais de um lote: {chip, peso}.
+function normalizaAnimais(arr) {
+  return (Array.isArray(arr) ? arr : []).map((a) => ({
+    chip: String(a && a.chip != null ? a.chip : "").replace(/\D/g, ""),
+    peso: (a && a.peso != null && a.peso !== "") ? (Number(a.peso) || 0) : null,
+  })).filter((a) => a.chip);
+}
+const CAMPO_LISTA = { entrada: "entradasLotes", saida: "saidasLotes", nascimento: "nascimentosLotes" };
 
 async function carregar(env, fazenda) {
   const txt = await env.SYNC.get("estado:" + fazenda);
@@ -334,12 +349,25 @@ export default {
         animais: estado.animais || {},
         cadastros: estado.cadastros || [],
         saidas: estado.saidas || [],
-        entradasLotes: estado.entradasLotes || [],
-        saidasLotes: estado.saidasLotes || [],
-        nascimentosLotes: estado.nascimentosLotes || [],
+        entradasLotes: (estado.entradasLotes || []).map(loteResumo),
+        saidasLotes: (estado.saidasLotes || []).map(loteResumo),
+        nascimentosLotes: (estado.nascimentosLotes || []).map(loteResumo),
         alertas: calcularAlertas(estado),
         chips: chipsAtivos(estado),
       });
+    }
+
+    if (request.method === "GET" && url.pathname === "/curral/lote-animais") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const fazenda = fazendaDe(url, null);
+      const estado = await carregar(env, fazenda);
+      const fonte = String(url.searchParams.get("fonte") || "");
+      const codigo = String(url.searchParams.get("codigo") || "");
+      const campo = CAMPO_LISTA[fonte];
+      if (!campo) return json({ ok: true, animais: [], comprador: "", motivo: "" });
+      const l = (estado[campo] || []).filter((x) => String(x.codigo) === codigo)[0];
+      if (!l) return json({ erro: "lote não encontrado" }, 404);
+      return json({ ok: true, animais: l.animais || [], comprador: l.comprador || "", motivo: l.motivo || "", data: l.data || "" });
     }
 
     if (request.method === "GET" && url.pathname === "/cadastros") {
@@ -438,6 +466,8 @@ export default {
         data: String(l.data || ""),
         motivo: String(l.motivo || ""),
         qtd: Number(l.qtd) || 0,
+        comprador: String(l.comprador || ""),
+        animais: normalizaAnimais(l.animais),
       })).filter((l) => l.codigo);
       await salvar(env, fazenda, estado);
       return json({ ok: true, total: estado.entradasLotes.length });
@@ -456,6 +486,8 @@ export default {
         data: String(l.data || ""),
         motivo: String(l.motivo || ""),
         qtd: Number(l.qtd) || 0,
+        comprador: String(l.comprador || ""),
+        animais: normalizaAnimais(l.animais),
       })).filter((l) => l.codigo);
       await salvar(env, fazenda, estado);
       return json({ ok: true, total: estado.saidasLotes.length });
@@ -474,6 +506,8 @@ export default {
         data: String(l.data || ""),
         motivo: String(l.motivo || "NASCIMENTO"),
         qtd: Number(l.qtd) || 0,
+        comprador: String(l.comprador || ""),
+        animais: normalizaAnimais(l.animais),
       })).filter((l) => l.codigo);
       await salvar(env, fazenda, estado);
       return json({ ok: true, total: estado.nascimentosLotes.length });
@@ -517,7 +551,9 @@ export default {
         if (!l) return json({ erro: "lote não encontrado" }, 404);
         if (c.data != null) l.data = String(c.data);
         if (c.motivo != null) l.motivo = String(c.motivo).toUpperCase();
-        if (c.qtd != null) l.qtd = Number(c.qtd) || 0;
+        if (c.comprador != null) l.comprador = String(c.comprador);
+        if (Array.isArray(c.animais)) { l.animais = normalizaAnimais(c.animais); l.qtd = l.animais.length; }
+        else if (c.qtd != null) l.qtd = Number(c.qtd) || 0;
         await salvar(env, fazenda, estado);
         return json({ ok: true });
       }
