@@ -53,9 +53,10 @@ th,td{padding:9px 11px;border-top:1px solid var(--line);text-align:left}th{backg
 .upd{color:var(--muted);font-size:12px;padding:0 14px 18px;max-width:1100px;margin:auto}
 </style></head><body>
 <header style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>CURRAL — FAZENDA VS</span><button onclick="apagarTudo()" style="background:var(--red);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;text-transform:uppercase">APAGAR TUDO</button></header>
+<div class="wrap" style="padding:10px 14px 0"><a href="https://fazenda-vs.gessicafazendavs.workers.dev" onclick="voltarSistemas(event)" style="display:inline-block;color:var(--green);font-weight:700;text-decoration:none">⟵ VOLTAR AOS SISTEMAS</a></div>
+<div class="tabs" id="tabsbot" style="background:#fff;border-bottom:1px solid var(--line);padding-top:8px"></div>
 <div class="tabs" id="tabs"></div>
 <div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div>
-<div class="wrap" style="padding-top:0"><a href="https://fazenda-vs.gessicafazendavs.workers.dev" onclick="voltarSistemas(event)" style="display:inline-block;margin:6px 0 8px;color:var(--green);font-weight:700;text-decoration:none">⟵ VOLTAR AOS SISTEMAS</a><div class="tabs" id="tabsbot" style="border:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:10px"></div></div>
 <div class="upd" id="upd"></div>
 <script>
 var D={iatf:{},log:[],animais:{},cadastros:[],saidas:[],alertas:[]};
