@@ -52,12 +52,18 @@ th,td{padding:9px 11px;border-top:1px solid var(--line);text-align:left}th{backg
 .al{background:#fff3e0;border:1px solid #e0a96d;border-radius:10px;padding:10px 12px;margin-bottom:8px;color:#8a4b00;font-weight:600}
 .upd{color:var(--muted);font-size:12px;padding:0 14px 18px;max-width:1100px;margin:auto}
 </style></head><body>
-<header>CURRAL — FAZENDA VS</header>
+<header style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>CURRAL — FAZENDA VS</span><button onclick="apagarTudo()" style="background:var(--red);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;text-transform:uppercase">APAGAR TUDO</button></header>
 <div class="tabs" id="tabs"></div>
 <div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div>
 <div class="upd" id="upd"></div>
 <script>
 var D={iatf:{},log:[],animais:{},cadastros:[],saidas:[],alertas:[]};
+function apagarTudo(){
+  var t=(prompt("Para APAGAR TODOS os lançamentos do curral, digite o TOKEN DE SINCRONIZAÇÃO:")||"").trim();
+  if(!t)return;
+  if(!confirm("Tem certeza? Isso apaga TODOS os lançamentos do curral e NÃO tem como desfazer."))return;
+  fetch("/curral/zerar"+location.search,{method:"POST",headers:{"Authorization":"Bearer "+t}}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){alert("Curral zerado. Começando do zero.");carregar();}else{alert("Falha: "+((j&&j.erro)||"token inválido"));}}).catch(function(){alert("Falha ao apagar.");});
+}
 var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM"],["contagem","CONTAGEM"],["cadastros","CADASTROS"],["iatf","IATF"],["estoque","TOTAL DE ANIMAIS"],["confinamento","CONFINAMENTO"]];
 var atual="entrada";
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -343,6 +349,12 @@ export default {
     if (!autorizado(request, env)) return json({ erro: "token inválido" }, 401);
 
     try {
+      // Zerar o curral: apaga TODOS os lançamentos da fazenda (botao APAGAR TUDO na pagina)
+      if (request.method === "POST" && url.pathname === "/curral/zerar") {
+        const fazenda = fazendaDe(url, null);
+        await env.SYNC.delete("estado:" + fazenda);
+        return json({ ok: true });
+      }
       if (request.method === "POST" && url.pathname === "/manejo") {
         let body;
         try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
