@@ -363,6 +363,37 @@ export default {
       return json({ ok: true, total: estado.cadastros.length });
     }
 
+    // Importar rebanho (animais identificados) de uma vez: SUBSTITUI os animais.
+    if (request.method === "POST" && url.pathname === "/curral/animais-importar") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      let body;
+      try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
+      const fazenda = fazendaDe(url, body);
+      const estado = await carregar(env, fazenda);
+      const lista = Array.isArray(body.animais) ? body.animais : [];
+      const data = String(body.data || "").trim();
+      const motivo = String(body.motivo || "IMPORTADO");
+      const substituir = body.substituir !== false;
+      const animais = substituir ? {} : (estado.animais || {});
+      let n = 0;
+      for (const a of lista) {
+        const chip = a && a.chip != null ? String(a.chip).replace(/\D/g, "") : "";
+        if (chip.length < 8) continue;
+        const atual = animais[chip] || { entrada: "", saida: "", peso: null };
+        atual.entrada = atual.entrada || data || "";
+        atual.saida = "";
+        atual.motivo = motivo;
+        if (a.sexo) atual.sexo = String(a.sexo);
+        if (a.raca) atual.raca = String(a.raca);
+        if (a.idade) atual.idade = String(a.idade);
+        animais[chip] = atual;
+        n++;
+      }
+      estado.animais = animais;
+      await salvar(env, fazenda, estado);
+      return json({ ok: true, total: n });
+    }
+
     if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
     if (!autorizado(request, env)) return json({ erro: "token inválido" }, 401);
 
