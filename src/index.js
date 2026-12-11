@@ -51,12 +51,21 @@ th,td{padding:9px 11px;border-top:1px solid var(--line);text-align:left}th{backg
 .neg{color:var(--red)}.empty{color:var(--muted);padding:16px;text-align:center}
 .al{background:#fff3e0;border:1px solid #e0a96d;border-radius:10px;padding:10px 12px;margin-bottom:8px;color:#8a4b00;font-weight:600}
 .upd{color:var(--muted);font-size:12px;padding:0 14px 18px;max-width:1100px;margin:auto}
+.layout{display:grid;grid-template-columns:210px minmax(0,1fr);align-items:start}
+.side{background:var(--green);color:#fff;padding:14px 10px;display:flex;flex-direction:column;gap:6px;min-height:70vh}
+.side .voltar{color:#fff;font-weight:700;text-decoration:none;display:block;padding:8px;border-bottom:1px solid rgba(255,255,255,.35);margin-bottom:6px;font-size:13px}
+.sidemenu{display:flex;flex-direction:column;gap:6px}
+.sidemenu .tab{display:block;width:100%;text-align:left;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:8px;padding:10px 12px;cursor:pointer}
+.sidemenu .tab.on{background:#fff;color:var(--green);border-color:#fff}
+main{min-width:0}
+main .tabs{border-top:none}
+@media(max-width:640px){.layout{grid-template-columns:1fr}.side{min-height:0}}
 </style></head><body>
 <header style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>CURRAL — FAZENDA VS</span><button onclick="apagarTudo()" style="background:var(--red);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;text-transform:uppercase">APAGAR TUDO</button></header>
-<div class="wrap" style="padding:10px 14px 0"><a href="https://fazenda-vs.gessicafazendavs.workers.dev" onclick="voltarSistemas(event)" style="display:inline-block;color:var(--green);font-weight:700;text-decoration:none">⟵ VOLTAR AOS SISTEMAS</a></div>
-<div class="tabs" id="tabsbot" style="background:#fff;border-bottom:1px solid var(--line);padding-top:8px"></div>
-<div class="tabs" id="tabs"></div>
-<div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div>
+<div class="layout">
+<aside class="side"><a class="voltar" href="https://fazenda-vs.gessicafazendavs.workers.dev" onclick="voltarSistemas(event)">⟵ VOLTAR AOS SISTEMAS</a><div class="sidemenu" id="tabsbot"></div></aside>
+<main><div class="tabs" id="tabs"></div><div class="wrap" id="conteudo"><p class="empty">Carregando…</p></div></main>
+</div>
 <div class="upd" id="upd"></div>
 <script>
 var D={iatf:{},log:[],animais:{},cadastros:[],saidas:[],alertas:[]};
