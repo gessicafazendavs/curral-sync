@@ -98,15 +98,22 @@ function buscaCadastroBox(){return '<input id="buscaCad" oninput="filtrarCadastr
 function filtrarCadastros(q){q=(q||"").trim().toUpperCase();var tb=document.querySelector("#conteudo table");if(!tb)return;var rows=tb.querySelectorAll("tr");for(var i=1;i<rows.length;i++){var txt=(rows[i].textContent||"").toUpperCase();rows[i].style.display=(!q||txt.indexOf(q)>=0)?"":"none";}}
 function editCadastro(id){var lista=D.cadastros||[];var c=null;for(var i=0;i<lista.length;i++){if((lista[i].ts||lista[i].id)===id){c=lista[i];break;}}if(!c)return;window.__editId=id;window.__editData=c;render();window.scrollTo(0,0);}
 function salvarCadastro(){var nome=(document.getElementById("cadNome").value||"").trim();var msg=document.getElementById("cadMsg");if(!nome){msg.textContent="Digite o nome.";return;}var resp=(document.getElementById("cadResp").value||"").trim();localStorage.setItem("cadResp",resp);var b={id:window.__editId||"",tipo:document.getElementById("cadTipo").value,nome:nome,documento:(document.getElementById("cadDoc").value||"").trim(),telefone:(document.getElementById("cadTel").value||"").trim(),obs:(document.getElementById("cadObs").value||"").trim(),responsavel:resp};msg.textContent="Salvando...";fetch("/curral/cadastro"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){window.__editId=null;window.__editData=null;carregar();}else{msg.textContent="Falha ao salvar.";}}).catch(function(){msg.textContent="Falha ao salvar.";});}
-function relatorioLog(tipo){var ev=filtroCodigo(logDe(tipo));ev.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});return filtrosBar()+cardsMini([["Lançamentos",ev.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total"],ev.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.motivo||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0)];}));}
+function relatorioLog(tipo){var ev=filtroCodigo(logDe(tipo));ev.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});var fe=(window.__loteEdit&&window.__loteEdit.fonte===tipo)?formEditLote():"";return fe+filtrosBar()+cardsMini([["Lançamentos",ev.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total","Ações"],ev.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.motivo||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0),acoesLote(tipo,e.ts)];}));}
+function acoesLote(fonte,key){var k=fonte+"|"+key;return '<button data-lote-edit="'+esc(k)+'" style="padding:3px 8px;margin-right:4px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer">Editar</button><button data-lote-del="'+esc(k)+'" style="padding:3px 8px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer">Excluir</button>';}
+function acharLote(fonte,key){if(fonte==="entrada")return (D.entradasLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];if(fonte==="saida")return (D.saidasLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];if(fonte==="nascimento")return (D.nascimentosLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];return (D.log||[]).filter(function(e){return e.tipo===fonte&&e.ts===key;})[0];}
+function editarLote(fonte,key){var r=acharLote(fonte,key);if(!r){alert("Lote não encontrado.");return;}window.__loteEdit={fonte:fonte,key:key,rec:r};render();window.scrollTo(0,0);}
+function cancelarLote(){window.__loteEdit=null;render();}
+function excluirLote(fonte,key){var r=acharLote(fonte,key);var nome=r?(" (código "+(r.codigo||"")+", "+dt(r.data)+")"):"";if(!confirm("EXCLUIR este lote"+nome+"? NÃO tem como desfazer."))return;fetch("/curral/lote-apagar"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fonte:fonte,key:key})}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){if(window.__loteEdit&&window.__loteEdit.key===key)window.__loteEdit=null;carregar();}else alert("Falha ao excluir.");}).catch(function(){alert("Falha ao excluir.");});}
+function formEditLote(){var e=window.__loteEdit;if(!e)return "";var r=e.rec;var isLog=(e.fonte==="pesagem"||e.fonte==="contagem");var temMotivo=(e.fonte!=="nascimento");var h='<div style="background:#fff;border:2px solid var(--green);border-radius:10px;padding:12px;margin:8px 0;display:grid;gap:8px;max-width:420px"><strong>EDITAR LOTE — CÓDIGO '+esc(r.codigo||"")+'</strong>';h+='<label style="display:grid;font-size:12px;gap:2px">Data (dd/mm/aaaa)<input id="edData" value="'+esc(dt(r.data))+'" style="padding:8px"></label>';if(temMotivo)h+='<label style="display:grid;font-size:12px;gap:2px">Motivo<input id="edMotivo" value="'+esc(r.motivo||"")+'" style="padding:8px"></label>';h+='<label style="display:grid;font-size:12px;gap:2px">Quantidade<input id="edQtd" type="number" value="'+esc(isLog?(r.n||0):(r.qtd||0))+'" style="padding:8px"></label>';h+='<div><button onclick="salvarLote()" style="padding:9px 14px;background:var(--green);color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer">Salvar</button> <button onclick="cancelarLote()" style="padding:9px 14px;cursor:pointer">Cancelar</button> <span id="edMsg"></span></div></div>';return h;}
+function salvarLote(){var e=window.__loteEdit;if(!e)return;var dataBR=(document.getElementById("edData").value||"").trim();var pp=dataBR.split("/");var dataYmd=(pp.length===3)?(pp[2]+"-"+("0"+pp[1]).slice(-2)+"-"+("0"+pp[0]).slice(-2)):dataBR;var campos={data:dataYmd,qtd:parseInt(document.getElementById("edQtd").value||"0",10)};var m=document.getElementById("edMotivo");if(m)campos.motivo=m.value;var msg=document.getElementById("edMsg");if(msg)msg.textContent="Salvando...";fetch("/curral/lote-salvar"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fonte:e.fonte,key:e.key,campos:campos})}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){window.__loteEdit=null;carregar();}else{if(msg)msg.textContent="Falha ao salvar.";}}).catch(function(){if(msg)msg.textContent="Falha ao salvar.";});}
 function render(){
  var t=document.getElementById("tabs");t.innerHTML="";
  MENUS.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1];b.onclick=function(){atual=m[0];render();};t.appendChild(b);});
  var tb=document.getElementById("tabsbot");if(tb){tb.innerHTML="";MENUS_BOT.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1];b.onclick=function(){atual=m[0];render();window.scrollTo(0,0);};tb.appendChild(b);});}
  var c=document.getElementById("conteudo");var an=animaisArr();var h="";
- if(atual==="entrada"){var EL=(D.entradasLotes||[]);if(EL.length){var elf=EL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totQ=EL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=filtrosBar()+cardsMini([["Lotes",EL.length],["Animais",totQ]])+tabela(["Código","Data","Motivo","Qtde"],elf.map(function(l){return [esc(l.codigo),dt(l.data),esc(l.motivo||""),(Number(l.qtd)||0)];}));}else{var at=filtroCodigo(an.filter(function(a){return a.entrada&&!a.saida;}));var ge=agruparCodigo(at,"entrada");h=filtrosBar()+cardsMini([["Animais ativos",at.length],["Lotes",ge.length]])+tabela(["Código","Data","Motivo","Comprador","Raça","Responsável","Qtde","Peso total"],ge.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.motivo||""),esc(g.comprador||""),esc(g.raca||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}}
- else if(atual==="saida"){var SL=(D.saidasLotes||[]);if(SL.length){var slf=SL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totS=SL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=filtrosBar()+cardsMini([["Lotes",SL.length],["Animais",totS]])+tabela(["Código","Data","Motivo","Qtde"],slf.map(function(l){return [esc(l.codigo),dt(l.data),esc(l.motivo||""),(Number(l.qtd)||0)];}));}else{var sa=filtroCodigo(an.filter(function(a){return a.saida;}));var gs=agruparCodigo(sa,"saida");h=filtrosBar()+cardsMini([["Saídas",sa.length],["Lotes",gs.length]])+tabela(["Código","Data","Comprador","Responsável","Qtde","Peso total"],gs.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.comprador||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}}
- else if(atual==="nascimento"){var NL=(D.nascimentosLotes||[]);if(NL.length){var nlf=NL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totN=NL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=filtrosBar()+cardsMini([["Lotes",NL.length],["Nascidos",totN]])+tabela(["Código","Data","Qtde"],nlf.map(function(l){return [esc(l.codigo),dt(l.data),(Number(l.qtd)||0)];}));}else{var en=filtroCodigo(logDe("nascimento"));en.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});h=filtrosBar()+cardsMini([["Lançamentos",en.length]])+tabela(["Código","Data","Raça","Responsável","Qtde","Peso total"],en.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.raca||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0)];}));}}
+ if(atual==="entrada"){var EL=(D.entradasLotes||[]);if(EL.length){var elf=EL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totQ=EL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=(window.__loteEdit&&window.__loteEdit.fonte==="entrada"?formEditLote():"")+filtrosBar()+cardsMini([["Lotes",EL.length],["Animais",totQ]])+tabela(["Código","Data","Motivo","Qtde","Ações"],elf.map(function(l){return [esc(l.codigo),dt(l.data),esc(l.motivo||""),(Number(l.qtd)||0),acoesLote("entrada",String(l.codigo))];}));}else{var at=filtroCodigo(an.filter(function(a){return a.entrada&&!a.saida;}));var ge=agruparCodigo(at,"entrada");h=filtrosBar()+cardsMini([["Animais ativos",at.length],["Lotes",ge.length]])+tabela(["Código","Data","Motivo","Comprador","Raça","Responsável","Qtde","Peso total"],ge.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.motivo||""),esc(g.comprador||""),esc(g.raca||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}}
+ else if(atual==="saida"){var SL=(D.saidasLotes||[]);if(SL.length){var slf=SL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totS=SL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=(window.__loteEdit&&window.__loteEdit.fonte==="saida"?formEditLote():"")+filtrosBar()+cardsMini([["Lotes",SL.length],["Animais",totS]])+tabela(["Código","Data","Motivo","Qtde","Ações"],slf.map(function(l){return [esc(l.codigo),dt(l.data),esc(l.motivo||""),(Number(l.qtd)||0),acoesLote("saida",String(l.codigo))];}));}else{var sa=filtroCodigo(an.filter(function(a){return a.saida;}));var gs=agruparCodigo(sa,"saida");h=filtrosBar()+cardsMini([["Saídas",sa.length],["Lotes",gs.length]])+tabela(["Código","Data","Comprador","Responsável","Qtde","Peso total"],gs.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.comprador||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}}
+ else if(atual==="nascimento"){var NL=(D.nascimentosLotes||[]);if(NL.length){var nlf=NL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totN=NL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=(window.__loteEdit&&window.__loteEdit.fonte==="nascimento"?formEditLote():"")+filtrosBar()+cardsMini([["Lotes",NL.length],["Nascidos",totN]])+tabela(["Código","Data","Qtde","Ações"],nlf.map(function(l){return [esc(l.codigo),dt(l.data),(Number(l.qtd)||0),acoesLote("nascimento",String(l.codigo))];}));}else{var en=filtroCodigo(logDe("nascimento"));en.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});h=filtrosBar()+cardsMini([["Lançamentos",en.length]])+tabela(["Código","Data","Raça","Responsável","Qtde","Peso total"],en.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.raca||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0)];}));}}
  else if(atual==="pesagem"){h=relatorioLog("pesagem");}
  else if(atual==="contagem"){h=relatorioLog("contagem");}
  else if(atual==="iatf"){var lotes=Object.keys(D.iatf||{});var al=(D.alertas||[]);h="";for(var i=0;i<al.length;i++)h+='<div class="al">'+esc(al[i])+"</div>";h+=tabela(["Lote","Implante","Hormônio","Inseminação","Ultrassom"],lotes.map(function(L){var x=D.iatf[L];return [esc(L),dt(x.implante),dt(x.hormonio),dt(x.inseminacao),dt(x.ultrassom)];}));}
@@ -118,7 +125,7 @@ function render(){
  try{aplicarFiltros();}catch(e){}
 }
 function carregar(){fetch("/curral/dados"+location.search).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){D=j;document.getElementById("upd").textContent="Atualizado agora • dados do app (curral-sync)";var ae=document.activeElement;var digitando=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);if(!digitando)render();}}).catch(function(){});}
-document.addEventListener("click",function(ev){var t=ev.target;if(t&&t.getAttribute){var id=t.getAttribute("data-edit");if(id)editCadastro(id);}});
+document.addEventListener("click",function(ev){var t=ev.target;if(t&&t.getAttribute){var id=t.getAttribute("data-edit");if(id)editCadastro(id);var le=t.getAttribute("data-lote-edit");if(le){var a=le.split("|");editarLote(a[0],a.slice(1).join("|"));}var ld=t.getAttribute("data-lote-del");if(ld){var b=ld.split("|");excluirLote(b[0],b.slice(1).join("|"));}}});
 carregar();setInterval(carregar,5000);
 </script></body></html>`;
 
@@ -461,6 +468,60 @@ export default {
       })).filter((l) => l.codigo);
       await salvar(env, fazenda, estado);
       return json({ ok: true, total: estado.nascimentosLotes.length });
+    }
+
+    // Excluir um lote (de entrada/saida/nascimento) ou um lançamento de pesagem/contagem.
+    if (request.method === "POST" && url.pathname === "/curral/lote-apagar") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      let body;
+      try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
+      const fazenda = fazendaDe(url, body);
+      const estado = await carregar(env, fazenda);
+      const fonte = String(body.fonte || ""), key = String(body.key || "");
+      const campoLista = { entrada: "entradasLotes", saida: "saidasLotes", nascimento: "nascimentosLotes" }[fonte];
+      if (campoLista) {
+        const antes = (estado[campoLista] || []).length;
+        estado[campoLista] = (estado[campoLista] || []).filter((l) => String(l.codigo) !== key);
+        await salvar(env, fazenda, estado);
+        return json({ ok: true, removidos: antes - estado[campoLista].length });
+      }
+      if (fonte === "pesagem" || fonte === "contagem") {
+        const antes = (estado.log || []).length;
+        estado.log = (estado.log || []).filter((e) => !(e.tipo === fonte && e.ts === key));
+        await salvar(env, fazenda, estado);
+        return json({ ok: true, removidos: antes - estado.log.length });
+      }
+      return json({ erro: "fonte inválida" }, 400);
+    }
+
+    // Editar um lote (data/motivo/qtd) ou um lançamento de pesagem/contagem.
+    if (request.method === "POST" && url.pathname === "/curral/lote-salvar") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      let body;
+      try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
+      const fazenda = fazendaDe(url, body);
+      const estado = await carregar(env, fazenda);
+      const fonte = String(body.fonte || ""), key = String(body.key || ""), c = body.campos || {};
+      const campoLista = { entrada: "entradasLotes", saida: "saidasLotes", nascimento: "nascimentosLotes" }[fonte];
+      if (campoLista) {
+        const l = (estado[campoLista] || []).filter((x) => String(x.codigo) === key)[0];
+        if (!l) return json({ erro: "lote não encontrado" }, 404);
+        if (c.data != null) l.data = String(c.data);
+        if (c.motivo != null) l.motivo = String(c.motivo).toUpperCase();
+        if (c.qtd != null) l.qtd = Number(c.qtd) || 0;
+        await salvar(env, fazenda, estado);
+        return json({ ok: true });
+      }
+      if (fonte === "pesagem" || fonte === "contagem") {
+        const e = (estado.log || []).filter((x) => x.tipo === fonte && x.ts === key)[0];
+        if (!e) return json({ erro: "lançamento não encontrado" }, 404);
+        if (c.data != null) e.data = String(c.data);
+        if (c.motivo != null) e.motivo = String(c.motivo);
+        if (c.qtd != null) e.n = Number(c.qtd) || 0;
+        await salvar(env, fazenda, estado);
+        return json({ ok: true });
+      }
+      return json({ erro: "fonte inválida" }, 400);
     }
 
     if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
