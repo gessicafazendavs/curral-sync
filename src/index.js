@@ -183,24 +183,6 @@ async function salvar(env, fazenda, estado) {
   await env.SYNC.put("estado:" + fazenda, JSON.stringify(estado));
 }
 
-// Junta o estado de uma fazenda de origem dentro do alvo, sem sobrescrever o que ja existe.
-function mesclarEstado(alvo, fonte) {
-  for (const [k, v] of Object.entries(fonte || {})) {
-    if (Array.isArray(v)) {
-      if (!Array.isArray(alvo[k])) alvo[k] = [];
-      alvo[k] = alvo[k].concat(v);
-    } else if (v && typeof v === "object") {
-      if (!alvo[k] || typeof alvo[k] !== "object" || Array.isArray(alvo[k])) alvo[k] = {};
-      for (const [ik, iv] of Object.entries(v)) {
-        if (!(ik in alvo[k])) alvo[k][ik] = iv;
-      }
-    } else if (alvo[k] === undefined) {
-      alvo[k] = v;
-    }
-  }
-  return alvo;
-}
-
 // Atualiza o estado conforme o tipo do manejo (protocolo IATF por lote + registro de animais por chip).
 function aplicarManejo(estado, body) {
   if (!estado.animais) estado.animais = {};
@@ -375,25 +357,6 @@ export default {
     if (url.pathname === "/curral" || url.pathname === "/aplicativo") {
       return html(PAGINA);
     }
-    if (url.pathname === "/curral/merge") {
-      if (url.searchParams.get("k") !== "VS-MERGE-20261215") return json({ erro: "nao autorizado" }, 403);
-      if (!env.SYNC) return json({ erro: "armazenamento indisponivel" }, 503);
-      const target = (url.searchParams.get("target") || "VS").trim().toUpperCase();
-      const sources = (url.searchParams.get("sources") || "").split(",").map((s) => s.trim()).filter(Boolean);
-      const alvo = await carregar(env, target);
-      const movidos = [];
-      for (const src of sources) {
-        if (!src || src === target) continue;
-        const e = await carregar(env, src);
-        const lotes = Object.keys(e.iatf || {});
-        mesclarEstado(alvo, e);
-        movidos.push({ origem: src, lotes });
-        await env.SYNC.delete("estado:" + src);
-      }
-      await salvar(env, target, alvo);
-      return json({ ok: true, target, movidos, lotesFinal: Object.keys(alvo.iatf || {}).sort() });
-    }
-
     if (request.method === "GET" && url.pathname === "/curral/fazendas") {
       if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
       const out = [];
