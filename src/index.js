@@ -149,7 +149,7 @@ carregar();setInterval(carregar,5000);
 
 function fazendaDe(url, body) {
   const f = (body && body.fazenda) || url.searchParams.get("fazenda") || "VS";
-  return String(f).trim() || "VS";
+  return (String(f).trim() || "VS").toUpperCase();
 }
 
 // Resumo de um lote SEM a lista de animais (pro /curral/dados ficar leve).
@@ -314,6 +314,7 @@ function calcularAlertas(estado) {
   for (const [lote, l] of Object.entries(estado.iatf || {})) {
     if (l.implante && !l.hormonio) { const x = maisDias(l.implante, 7); if (x) out.push(`LOTE ${lote} — FAZER HORMÔNIO: ${x}`); }
     if (l.implante && !l.inseminacao) { const x = maisDias(l.implante, 8); if (x) out.push(`LOTE ${lote} — FAZER INSEMINAÇÃO: ${x}`); }
+    if (!l.implante && l.hormonio && !l.inseminacao) { const x = maisDias(l.hormonio, 1); if (x) out.push(`LOTE ${lote} — FAZER INSEMINAÇÃO: ${x}`); }
     if (l.inseminacao && !l.ultrassom) { const x = maisDias(l.inseminacao, 38); if (x) out.push(`LOTE ${lote} — FAZER ULTRASSOM: ${x}`); }
     if (l.inseminacao) { const a = maisDias(l.inseminacao, 280), b = maisDias(l.inseminacao, 290); if (a && b) { const pasto = b.split("/")[1] || ""; out.push(`LOTE ${lote} — PARTO PREVISTO: ${a} a ${b} — LEVAR PRO PASTO ${pasto}`); } }
   }
@@ -356,6 +357,23 @@ export default {
     if (url.pathname === "/curral" || url.pathname === "/aplicativo") {
       return html(PAGINA);
     }
+    if (request.method === "GET" && url.pathname === "/curral/fazendas") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const out = [];
+      let cursor;
+      do {
+        const lista = await env.SYNC.list({ prefix: "estado:", cursor });
+        for (const k of lista.keys) {
+          const nome = k.name.replace(/^estado:/, "");
+          const est = await carregar(env, nome);
+          const lotes = Object.keys(est.iatf || {});
+          out.push({ fazenda: nome, lotes, nLotes: lotes.length, nLog: (est.log || []).length });
+        }
+        cursor = lista.list_complete ? null : lista.cursor;
+      } while (cursor);
+      return json({ ok: true, fazendas: out });
+    }
+
     if (request.method === "GET" && url.pathname === "/curral/dados") {
       if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
       const fazenda = fazendaDe(url, null);
