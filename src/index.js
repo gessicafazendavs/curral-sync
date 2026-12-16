@@ -49,7 +49,7 @@ header{background:var(--green);color:#fff;padding:14px 18px;font-weight:700;lett
 table{width:100%;border-collapse:collapse;background:#fff;font-size:14px;border:1px solid var(--line)}
 th,td{padding:9px 11px;border-top:1px solid var(--line);text-align:left}th{background:var(--pale);color:var(--green)}
 .iatf th,.iatf td{padding:5px 7px;white-space:nowrap}
-.iatf th:nth-child(9),.iatf td:nth-child(9){text-align:center}
+.iatf th:nth-child(n+2):nth-child(-n+9),.iatf td:nth-child(n+2):nth-child(-n+9){text-align:center}
 .neg{color:var(--red)}.empty{color:var(--muted);padding:16px;text-align:center}
 .al{background:#fff3e0;border:1px solid #e0a96d;border-radius:10px;padding:10px 12px;margin-bottom:8px;color:#8a4b00;font-weight:600}
 .upd{color:var(--muted);font-size:12px;padding:0 14px 18px;max-width:1100px;margin:auto}
