@@ -441,6 +441,36 @@ export default {
       });
     }
 
+    // Diagnóstico (somente leitura): marcações de ultrassom gravadas nos chips de cada lote do IATF.
+    if (request.method === "GET" && url.pathname === "/curral/ultra-diagnostico") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const fazenda = fazendaDe(url, null);
+      const estado = await carregar(env, fazenda);
+      const ultra = estado.ultra || {};
+      const emLote = new Set();
+      const lotes = {};
+      for (const [lote, l] of Object.entries(estado.iatf || {})) {
+        const chips = Array.isArray(l.animais) ? l.animais : [];
+        const comUltrassom = [];
+        for (const chip of chips) {
+          emLote.add(chip);
+          const h = Array.isArray(ultra[chip]) ? ultra[chip] : [];
+          if (h.length) comUltrassom.push({ chip, hist: h });
+        }
+        lotes[lote] = { implante: l.implante || "", hormonio: l.hormonio || "", inseminacao: l.inseminacao || "", ultrassom: l.ultrassom || "", animais: chips.length, comUltrassom };
+      }
+      const fora = [];
+      const porData = {};
+      let marcacoes = 0;
+      for (const [chip, h] of Object.entries(ultra)) {
+        const hist = Array.isArray(h) ? h : [];
+        marcacoes += hist.length;
+        for (const e of hist) { const k = String(e && e.d) + " " + String(e && e.r); porData[k] = (porData[k] || 0) + 1; }
+        if (!emLote.has(chip) && hist.length) fora.push({ chip, hist });
+      }
+      return json({ ok: true, fazenda, lotes, chipsComUltrassom: Object.keys(ultra).length, marcacoes, porData, foraDeLoteTotal: fora.length, foraDeLote: fora.slice(0, 60) });
+    }
+
     if (request.method === "GET" && url.pathname === "/curral/lote-animais") {
       if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
       const fazenda = fazendaDe(url, null);
