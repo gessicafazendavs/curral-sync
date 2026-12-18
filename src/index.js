@@ -471,6 +471,43 @@ export default {
       return json({ ok: true, fazenda, lotes, chipsComUltrassom: Object.keys(ultra).length, marcacoes, porData, foraDeLoteTotal: fora.length, foraDeLote: fora.slice(0, 60) });
     }
 
+    // Manutenção pontual (18/12/2026, pedido do Valmir): tira as duas marcações de PRENHA de teste (ultrassom de 16/12,
+    // antes da inseminação) dos chips 963000405830325 (lote 07) e 963000405830357 (lote 05). NÃO mexe nos lotes.
+    // Roda uma vez só, confere os dados antes e guarda uma cópia do estado.
+    if (request.method === "GET" && url.pathname === "/curral/manutencao-prenhas-teste-20261218") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const marca = "manutencao:prenhas-teste-20261218";
+      const feito = await env.SYNC.get(marca);
+      if (feito) return json({ ok: true, jaFeito: true, relatorio: JSON.parse(feito) });
+      const chave = "estado:VS";
+      const alvos = [["963000405830325", "07"], ["963000405830357", "05"]];
+      const confere = (estado) => {
+        for (const [chip, lote] of alvos) {
+          const l = (estado.iatf || {})[lote];
+          const h = (estado.ultra || {})[chip];
+          if (!l || !Array.isArray(l.animais) || !l.animais.includes(chip) || !Array.isArray(h) || h.length !== 1 || h[0].d !== "2026-12-16" || h[0].r !== "prenha") return { chip, lote, hist: h || null };
+        }
+        return null;
+      };
+      const copia = await env.SYNC.get(chave);
+      if (!copia) return json({ ok: false, erro: "estado não encontrado" }, 404);
+      let problema = confere(JSON.parse(copia));
+      if (problema) return json({ ok: false, erro: "os dados não batem com o esperado; nada foi alterado", problema }, 409);
+      const quando = new Date().toISOString();
+      const chaveCopia = "backup:estado:VS:" + quando;
+      await env.SYNC.put(chaveCopia, copia);
+      // relê na hora de gravar, pra não passar por cima de lançamento que chegou nesse meio tempo
+      const estado = JSON.parse(await env.SYNC.get(chave));
+      problema = confere(estado);
+      if (problema) return json({ ok: false, erro: "os dados mudaram; nada foi alterado", problema }, 409);
+      const removidas = [];
+      for (const [chip, lote] of alvos) { removidas.push({ chip, lote, marcacao: estado.ultra[chip][0] }); delete estado.ultra[chip]; }
+      await env.SYNC.put(chave, JSON.stringify(estado));
+      const relatorio = { quando, removidas, copia: chaveCopia };
+      await env.SYNC.put(marca, JSON.stringify(relatorio));
+      return json({ ok: true, relatorio });
+    }
+
     if (request.method === "GET" && url.pathname === "/curral/lote-animais") {
       if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
       const fazenda = fazendaDe(url, null);
