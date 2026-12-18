@@ -128,7 +128,7 @@ function numVazia(n){n=Number(n)||0;return n>0?'<span style="color:var(--red);fo
 function partoTexto(insem){if(!insem)return "";var a=_addDias(insem,280),b=_addDias(insem,290);return (a&&b)?(dt(a)+' a '+dt(b)):"";}
 function celParto(insem){var t=partoTexto(insem);return t?('<span style="color:var(--green);font-weight:700">'+t+'</span>'):'<span style="color:var(--muted)">—</span>';}
 function mesNome(ym){var M=["JANEIRO","FEVEREIRO","MARÇO","ABRIL","MAIO","JUNHO","JULHO","AGOSTO","SETEMBRO","OUTUBRO","NOVEMBRO","DEZEMBRO"];var p=String(ym).split("-");return (M[(+p[1])-1]||"?")+" DE "+p[0];}
-function plaquinhaPasto(mm){return '<span style="display:inline-block;background:var(--green);color:#fff;font-weight:700;padding:5px 14px;border-radius:7px;border:2px solid #0a3d23;letter-spacing:1px;box-shadow:0 2px 4px rgba(0,0,0,.25)">VS '+mm+'</span>';}
+function plaquinhaPasto(mm){return '<span style="display:inline-block;white-space:nowrap;background:var(--green);color:#fff;font-weight:700;padding:5px 14px;border-radius:7px;border:2px solid #0a3d23;letter-spacing:1px;box-shadow:0 2px 4px rgba(0,0,0,.25)">VS '+mm+'</span>';}
 function qtdeIatf(L){var x=(D.iatf||{})[L]||{};if(Array.isArray(x.animais)&&x.animais.length)return x.animais.length;var m=0;(D.log||[]).forEach(function(e){if(e&&String(e.tipo||"").indexOf("iatf_")===0&&String(e.lote||"")===String(L)){var n=Number(e.n)||0;if(n>m)m=n;}});return m;}
 function editarIatf(lote){var x=(D.iatf||{})[lote];if(!x){alert("Lote não encontrado.");return;}window.__iatfEdit={lote:lote,implante:x.implante||"",hormonio:x.hormonio||"",inseminacao:x.inseminacao||"",ultrassom:x.ultrassom||""};render();window.scrollTo(0,0);}
 function cancelarIatf(){window.__iatfEdit=null;render();}
