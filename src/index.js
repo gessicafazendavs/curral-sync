@@ -75,7 +75,7 @@ function apagarTudo(){
   if(!confirm("Tem certeza? Isso apaga TODOS os lançamentos do curral e NÃO tem como desfazer."))return;
   fetch("/curral/zerar"+location.search,{method:"POST",headers:{"Authorization":"Bearer "+t}}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){alert("Curral zerado. Começando do zero.");carregar();}else{alert("Falha: "+((j&&j.erro)||"token inválido"));}}).catch(function(){alert("Falha ao apagar.");});
 }
-var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM"],["contagem","CONTAGEM"],["contagemsimples","CONTAGEM SIMPLES"],["manejo","MANEJO"],["estoque","TOTAL DE ANIMAIS"],["gmd","GMD"]];
+var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM DE ROTINA"],["contagem","CONTAGEM PARA INDEA"],["contagemsimples","CONTAGEM SIMPLES"],["manejo","MANEJO"],["estoque","TOTAL DE ANIMAIS"],["gmd","GMD"]];
 var MENUS_BOT=[["cadastros","CADASTROS"],["iatf","IATF"],["confinamento","CONFINAMENTO"],["embrioes","EMBRIÕES"]];
 function voltarSistemas(e){if(e)e.preventDefault();if(history.length>1)history.back();else location.href="https://fazenda-vs.gessicafazendavs.workers.dev";}
 var atual=((/[?&]tab=([a-z]+)/.exec(location.search)||[])[1])||"entrada";
