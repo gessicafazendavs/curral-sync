@@ -898,6 +898,13 @@ export default {
         try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
         const fazenda = fazendaDe(url, body);
         const estado = await carregar(env, fazenda);
+        // Cada lote do aplicativo (v9.34) traz um numero proprio (envioId). O aplicativo guarda o lote no aparelho e
+        // manda de novo quando nao recebe a resposta (internet fraca): se o mesmo lote chegar duas vezes, grava uma vez so.
+        const envioId = typeof body.envioId === "string" ? body.envioId.trim().slice(0, 64) : "";
+        if (envioId) {
+          if (!Array.isArray(estado.envios)) estado.envios = [];
+          if (estado.envios.includes(envioId)) return json({ ok: true, repetido: true, alertas: calcularAlertas(estado) });
+        }
         aplicarManejo(estado, body);
         const somaPesoLog = (Array.isArray(body.animais) ? body.animais : []).reduce(function (s, a) {
           const p = parseFloat(String(a && a.peso).replace(",", "."));
@@ -923,6 +930,10 @@ export default {
           if (semChip.length) registroLog.semChip = semChip.slice(0, 2000);
         }
         estado.log.push(registroLog);
+        if (envioId) {
+          estado.envios.push(envioId);
+          if (estado.envios.length > 500) estado.envios = estado.envios.slice(-500);
+        }
         if (estado.log.length > 1000) estado.log = estado.log.slice(-1000);
         await salvar(env, fazenda, estado);
         return json({ ok: true, alertas: calcularAlertas(estado) });
