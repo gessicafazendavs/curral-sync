@@ -563,73 +563,6 @@ function aplicarClienteNosAnimaisDoLote(estado, l) {
   }
 }
 
-// MANUTENCAO. As saidas que o aplicativo mandou ANTES de a saida do tablet virar lote ficaram so no registro (log), sem
-// aparecer na aba SAIDA. Esta rotina cria o lote de cada uma, no dia informado, com o numero do servidor. NAO da baixa de
-// novo em ninguem e NAO apaga nada: os animais com chip ja estao com a saida marcada; aqui so se monta o lote com o que ja
-// esta gravado (os chips vem da lista "saidas", os pesos sem chip vem do proprio registro). Confere tudo ANTES de mudar:
-// se alguma conta nao bater, devolve o erro e nao muda nada. Chamar de novo nao faz nada (o registro fica com loteSaida).
-function passarSaidasDoRegistroParaLotes(estado, data) {
-  const log = Array.isArray(estado.log) ? estado.log : [];
-  const doDia = log.filter((e) => e && e.tipo === "saida" && e.origem !== "computador" && String(e.data || "") === data);
-  const pend = doDia.filter((e) => !e.loteSaida);
-  const jaFeitos = doDia.length - pend.length;
-  if (!pend.length) return { ok: true, criados: 0, jaFeitos, lotes: [] };
-  const saidas = Array.isArray(estado.saidas) ? estado.saidas : [];
-  const texto = (v) => String(v == null ? "" : v);
-  const planos = [], usados = new Set();
-  for (const e of pend) {
-    const codApp = texto(e.codigo).trim();
-    const semChip = Array.isArray(e.semChip) ? e.semChip.map((p) => Number(p) || 0) : [];
-    const esperados = (Number(e.n) || 0) - semChip.length;
-    if (esperados < 0) return { erro: "REGISTRO COM MAIS SEM CHIP DO QUE ANIMAIS", lote: codApp };
-    if (usados.has(codApp)) return { erro: "DOIS REGISTROS COM O MESMO NUMERO NO DIA", lote: codApp };
-    usados.add(codApp);
-    const vistos = new Set(), animais = [];
-    for (const s of saidas) {
-      if (!s || texto(s.codigo).trim() !== codApp || texto(s.data) !== data) continue;
-      const chip = texto(s.chip);
-      const r = estado.animais && Object.prototype.hasOwnProperty.call(estado.animais, chip) ? estado.animais[chip] : null;
-      if (!chip || vistos.has(chip)) return { erro: "CHIP REPETIDO NA SAIDA DO DIA", lote: codApp };
-      if (!r || texto(r.saida) !== data) return { erro: "ANIMAL DO LOTE NAO ESTA COM A SAIDA DESSE DIA", lote: codApp };
-      vistos.add(chip);
-      const p = parseFloat(texto(s.peso).replace(",", "."));
-      animais.push({ chip, peso: isNaN(p) ? null : p });
-    }
-    if (animais.length !== esperados) return { erro: "QUANTIDADE COM CHIP NAO BATE", lote: codApp, esperados, achados: animais.length };
-    const soma = animais.reduce((t, a) => t + (a.peso || 0), 0) + semChip.reduce((t, p) => t + p, 0);
-    if (Math.abs(soma - (Number(e.pesoTotal) || 0)) > 0.05) return { erro: "PESO TOTAL NAO BATE", lote: codApp };
-    planos.push({ e, codApp, semChip, animais });
-  }
-  // Daqui pra baixo grava.
-  if (!Array.isArray(estado.saidasLotes)) estado.saidasLotes = [];
-  const lotes = [];
-  for (const pl of planos) {
-    const codigo = proximoCodigoMovimento(estado);
-    const chips = new Set(pl.animais.map((a) => a.chip));
-    for (const a of pl.animais) {
-      const r = estado.animais[a.chip];
-      if (texto(r.codigo).trim() === pl.codApp) r.codigo = codigo;   // estava com o numero do aplicativo (02, 03...)
-      r.saidaLote = codigo;
-    }
-    for (const s of saidas) {
-      if (s && chips.has(texto(s.chip)) && texto(s.codigo).trim() === pl.codApp && texto(s.data) === data) s.codigo = codigo;
-    }
-    const lote = {
-      codigo, data, motivo: texto(pl.e.motivo).trim().toUpperCase().slice(0, 60),
-      qtd: pl.animais.length + pl.semChip.length,
-      comprador: texto(pl.e.comprador).trim().slice(0, 120),
-      animais: pl.animais, semChip: pl.semChip,
-      responsavel: texto(pl.e.responsavel).trim().toUpperCase().slice(0, 60),
-      obs: "", origem: "tablet", ts: texto(pl.e.ts),
-    };
-    if (pl.codApp) lote.codigoApp = pl.codApp;
-    estado.saidasLotes.push(lote);
-    pl.e.codigoApp = pl.codApp; pl.e.codigo = codigo; pl.e.loteSaida = codigo;
-    lotes.push({ codigoApp: pl.codApp, codigo, qtd: lote.qtd, comChip: pl.animais.length, semChip: pl.semChip.length });
-  }
-  return { ok: true, criados: lotes.length, jaFeitos, lotes };
-}
-
 // Chips de animais ativos (entraram e nao sairam) registrados pelo app.
 function chipsAtivos(estado) {
   return Object.entries(estado.animais || {})
@@ -1021,28 +954,6 @@ export default {
       const r = registrarSaidaComputador(estado, body || {});
       if (!r.ok) return json(r, 400);
       await salvar(env, fazenda, estado);
-      return json(r);
-    }
-
-    // MANUTENCAO (uma vez): passa pra lista de SAIDA as saidas do aplicativo que ficaram so no registro, no dia informado
-    // (data=AAAA-MM-DD). Guarda uma copia do estado antes de mudar. Chamar de novo nao muda nada. So devolve contagens.
-    if ((request.method === "GET" || request.method === "POST") && url.pathname === "/curral/saidas-app-para-lotes") {
-      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
-      const data = String(url.searchParams.get("data") || "").trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return json({ erro: "informe a data (data=AAAA-MM-DD)" }, 400);
-      const fazenda = fazendaDe(url, null);
-      const bruto = await env.SYNC.get("estado:" + fazenda);
-      if (!bruto) return json({ erro: "sem dados" }, 404);
-      let estado;
-      try { estado = JSON.parse(bruto); } catch { return json({ erro: "estado ilegível" }, 500); }
-      if (!estado || typeof estado !== "object") return json({ erro: "estado ilegível" }, 500);
-      const r = passarSaidasDoRegistroParaLotes(estado, data);
-      if (!r.ok) return json(r, 409);
-      if (r.criados) {
-        r.copia = "copia:" + fazenda + ":antes-saidas-app:" + new Date().toISOString();
-        await env.SYNC.put(r.copia, bruto, { expirationTtl: 90 * 24 * 3600 });
-        await salvar(env, fazenda, estado);
-      }
       return json(r);
     }
 
