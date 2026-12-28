@@ -35,7 +35,7 @@ jobs:
           for (const e of log.filter((x) => ["pesagem", "contagem", "contagemsimples"].includes(x.tipo))) {
             const cod = String(e.codigo || "");
             const m = chaves.filter((k) => String(an[k].codigo == null ? "" : an[k].codigo) === cod);
-            console.log("REGISTRO", e.tipo, "| animais no registro:", e.n, "| tem lista guardada:", Array.isArray(e.animais) ? "SIM" : "NAO",
+            console.log("REGISTRO", e.tipo, "| animais no registro:", e.n, "| tem lista guardada:", (typeof e.lista === "number" ? "SIM, com " + e.lista : (Array.isArray(e.animais) ? "SIM" : "NAO")),
               "| animais do cadastro com o codigo desse lote:", m.length, "| deles: ativos", m.filter((k) => !an[k].saida).length, ", peso atual zero", m.filter((k) => num(an[k].peso) === 0).length,
               ", pesagem de 0 kg no dia do lote", m.filter((k) => pes(an[k]).some((p) => p.d === e.data && Number(p.p) === 0)).length, ", com outra pesagem maior que zero", m.filter((k) => pes(an[k]).some((p) => Number(p.p) > 0)).length,
               ", responsavel igual ao do lote", m.filter((k) => String(an[k].responsavel || "") === String(e.responsavel || "")).length);

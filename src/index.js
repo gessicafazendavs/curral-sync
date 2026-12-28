@@ -110,7 +110,7 @@ function filtrarCadastros(q){q=(q||"").trim().toUpperCase();var tb=document.quer
 function editCadastro(id){var lista=D.cadastros||[];var c=null;for(var i=0;i<lista.length;i++){if((lista[i].ts||lista[i].id)===id){c=lista[i];break;}}if(!c)return;window.__editId=id;window.__editData=c;render();window.scrollTo(0,0);}
 function salvarCadastro(){var nome=(document.getElementById("cadNome").value||"").trim();var msg=document.getElementById("cadMsg");if(!nome){msg.textContent="Digite o nome.";return;}var resp=(document.getElementById("cadResp").value||"").trim();localStorage.setItem("cadResp",resp);var b={id:window.__editId||"",tipo:document.getElementById("cadTipo").value,nome:nome,documento:(document.getElementById("cadDoc").value||"").trim(),telefone:(document.getElementById("cadTel").value||"").trim(),obs:(document.getElementById("cadObs").value||"").trim(),responsavel:resp};msg.textContent="Salvando...";fetch("/curral/cadastro"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){window.__editId=null;window.__editData=null;carregar();}else{msg.textContent="Falha ao salvar.";}}).catch(function(){msg.textContent="Falha ao salvar.";});}
 function relatorioLog(tipo){var ev=filtroCodigo(logDe(tipo));ev.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});var fe=(window.__loteEdit&&window.__loteEdit.fonte===tipo)?formEditLote():"";return fe+filtrosBar()+cardsMini([["Lançamentos",ev.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total","Ações"],ev.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.motivo||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0),acoesLote(tipo,e.ts)];}));}
-function acoesLote(fonte,key){var k=fonte+"|"+key;return '<button data-lote-edit="'+esc(k)+'" style="padding:3px 8px;margin-right:4px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer">Editar</button><button data-lote-del="'+esc(k)+'" style="padding:3px 8px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer">Excluir</button>';}
+function acoesLote(fonte,key){var k=fonte+"|"+key;return '<span style="white-space:nowrap"><button data-lote-edit="'+esc(k)+'" style="padding:3px 8px;margin-right:4px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer">Editar</button><button data-lote-del="'+esc(k)+'" style="padding:3px 8px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer">Excluir</button><button data-lote-rel="'+esc(k)+'" title="BAIXAR O RELATÓRIO DESTE LOTE EM EXCEL" style="padding:3px 8px;margin-left:4px;border:0;border-radius:6px;background:var(--green);color:#fff;cursor:pointer;font-weight:700">EXCEL</button></span>';}
 function acharLote(fonte,key){if(fonte==="entrada")return (D.entradasLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];if(fonte==="saida")return (D.saidasLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];if(fonte==="nascimento")return (D.nascimentosLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];return (D.log||[]).filter(function(e){return e.tipo===fonte&&e.ts===key;})[0];}
 function editarLote(fonte,key){var r=acharLote(fonte,key);if(!r){alert("Lote não encontrado.");return;}window.__loteEdit={fonte:fonte,key:key,rec:r,animais:null,comprador:r.comprador||"",motivo:r.motivo||""};if(fonte==="pesagem"||fonte==="contagem"||fonte==="contagemsimples"||fonte==="manejo"){render();window.scrollTo(0,0);return;}var qs=location.search||"?fazenda=VS";fetch("/curral/lote-animais"+qs+"&fonte="+encodeURIComponent(fonte)+"&codigo="+encodeURIComponent(key)).then(function(x){return x.json();}).then(function(j){window.__loteEdit.animais=(j&&j.animais)||[];window.__loteEdit.semChip=(j&&j.semChip)||[];if(j&&j.comprador!=null)window.__loteEdit.comprador=j.comprador;if(j&&j.motivo!=null)window.__loteEdit.motivo=j.motivo;render();window.scrollTo(0,0);}).catch(function(){window.__loteEdit.animais=[];render();window.scrollTo(0,0);});}
 function cancelarLote(){window.__loteEdit=null;render();}
@@ -189,6 +189,38 @@ function sdEnviar(){if(!SD||SD.enviando)return;sdCampo();var motivo=String((SD.m
 function sdEnviarAgora(){if(!SD||SD.enviando||!SD.pronto)return;var env=SD.pronto,lista=env.animais;sdConf(null);SD.enviando=true;var bt=document.getElementById("sdEnviar");if(bt){bt.disabled=true;bt.textContent="ENVIANDO...";}function solta(){if(SD)SD.enviando=false;var b2=document.getElementById("sdEnviar");if(b2){b2.disabled=false;b2.textContent="ENVIAR SAÍDA";}}fetch("/curral/saida-nova"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(env)}).then(function(r){return r.json();}).then(function(j){solta();if(!SD)return;if(j&&j.ok){try{localStorage.removeItem(sdChave());}catch(e){}(D.saidasLotes=D.saidasLotes||[]).push({codigo:j.codigo,data:env.data,motivo:env.motivo,qtd:j.n,comprador:env.comprador,responsavel:env.responsavel});lista.forEach(function(a){var r=(D.animais||{})[a.chip];if(r)r.saida=env.data;});SD.animais=[];SD.obs="";var o=document.getElementById("sdObs");if(o)o.value="";var cd=document.getElementById("sdCod");if(cd)cd.textContent=sdProximo();sdLista();sdMsg("feito",["✔ ENVIADO E SALVO",sdPl(j.n,"ANIMAL","ANIMAIS")+" — LOTE "+j.codigo]);render();carregar();}else{var ch=(j&&j.chips)||[];if(ch.length){SD.animais.forEach(function(a){a.erro=(ch.indexOf(a.chip)>=0)?1:0;});sdLista();}var det=(j&&j.detalhes)||ch;sdMsg("erro",[String((j&&j.erro)||"FALHA AO ENVIAR")].concat(det.slice(0,12)).concat(["NADA FOI GRAVADO NESTE ENVIO. A LISTA CONTINUA AQUI."]));carregar();}}).catch(function(){solta();sdMsg("erro",["NÃO DEU PARA CONFIRMAR O ENVIO","FECHE E CONFIRA NA LISTA DE SAÍDA SE O LOTE ENTROU","SE NÃO ENTROU, ABRA DE NOVO E ENVIE (A LISTA FICA GUARDADA)"]);carregar();});}
 document.addEventListener("keydown",function(ev){if(ev&&ev.key==="Escape"&&document.getElementById("sdFundo"))saidaFechar();});
 window.addEventListener("message",function(e){if(!e||e.origin!=="https://fazenda-vs.gessicafazendavs.workers.dev"||!e.data||typeof e.data.curralUsuario!=="string")return;SD_USUARIO=e.data.curralUsuario.trim().toUpperCase().slice(0,60);sdRespAplicar();});
+/* RELATORIO DO LOTE EM EXCEL (botao EXCEL de cada linha das abas): numero do chip, peso (se tiver) e data de cada animal. */
+var REL_NOMES={entrada:"ENTRADA",saida:"SAÍDA",nascimento:"NASCIMENTO",pesagem:"PESAGEM DE ROTINA",contagem:"CONTAGEM PARA INDEA",contagemsimples:"CONTAGEM SIMPLES",manejo:"MANEJO"};
+function relNum(v){if(v==null||v==="")return null;var n=Number(String(v).replace(",","."));return (isNaN(n)||n<=0)?null:n;}
+function relKg(n){return n==null?"":String(Math.round(n*100)/100).replace(".",",");}
+function relPesoDoDia(chip,data){var a=(D.animais||{})[chip];var ps=(a&&a.pesagens)||[];for(var i=0;i<ps.length;i++){if(ps[i]&&ps[i].d===data){var n=relNum(ps[i].p);if(n!=null)return n;}}return null;}
+function relDoDia(data){var out=[];if(!data)return out;Object.keys(D.animais||{}).forEach(function(c){var p=relPesoDoDia(c,data);if(p!=null)out.push({chip:c,peso:p});});return out;}
+function relAchar(fonte,key){if(fonte==="manejo")return (D.manejosLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];return acharLote(fonte,key);}
+function relArq(s){s=String(s==null?"":s);try{s=s.normalize("NFD").replace(new RegExp("["+String.fromCharCode(768)+"-"+String.fromCharCode(879)+"]","g"),"");}catch(e){}s=s.replace(/[^a-zA-Z0-9]+/g,"-").toLowerCase();while(s.charAt(0)==="-")s=s.slice(1);while(s.length&&s.charAt(s.length-1)==="-")s=s.slice(0,-1);return s||"x";}
+function relAviso(t){var m=document.getElementById("relMsg");if(!m){m=document.createElement("div");m.id="relMsg";m.setAttribute("style","position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9998;background:#fbeeec;color:var(--red);border:2px solid var(--red);border-radius:10px;padding:10px 16px;font-weight:700;max-width:92%");document.body.appendChild(m);}m.textContent=t;m.style.display="block";clearTimeout(window.__relT);window.__relT=setTimeout(function(){m.style.display="none";},6000);}
+function relBaixar(fonte,key){var r=relAchar(fonte,key);if(!r){relAviso("LOTE NÃO ENCONTRADO");return;}if(fonte==="manejo"){relGerar(fonte,r,relDoDia(r.data),[],null);return;}var qs=location.search||"?fazenda=VS";fetch("/curral/lote-animais"+qs+"&fonte="+encodeURIComponent(fonte)+"&codigo="+encodeURIComponent(key)).then(function(x){return x.json();}).then(function(j){if(!j||!j.ok){relAviso("NÃO DEU PARA BUSCAR OS ANIMAIS DESTE LOTE");return;}relGerar(fonte,r,j.animais||[],j.semChip||[],j);}).catch(function(){relAviso("NÃO DEU PARA BUSCAR OS ANIMAIS DESTE LOTE. CONFIRA A INTERNET E TENTE DE NOVO");});}
+function relGerar(fonte,r,animais,semChip,j){var nome=REL_NOMES[fonte]||String(fonte).toUpperCase();var isLog=(fonte==="pesagem"||fonte==="contagem"||fonte==="contagemsimples");var data=String((j&&j.data)||r.data||"");var motivo=String((j&&j.motivo!=null?j.motivo:r.motivo)||"");var parceiro=String((j&&j.comprador!=null?j.comprador:r.comprador)||"");var resp=String(r.responsavel||"");var qtd=isLog?(Number(r.n)||0):(Number(r.qtd)||0);
+var TXT=" style='mso-number-format:"+'"'+String.fromCharCode(92)+'@"'+"' sdnum='1033;0;@'";
+function td(v){return "<td>"+esc(v==null?"":v)+"</td>";}
+function tdT(v){return "<td"+TXT+">"+esc(v==null?"":v)+"</td>";}
+function tdN(n,tag){tag=tag||"td";return n==null?("<"+tag+"></"+tag+">"):("<"+tag+" x:num='"+n+"' sdval='"+n+"' sdnum='1033;'>"+relKg(n)+"</"+tag+">");}
+var linhas="",n=0,soma=0,comPeso=0;
+(animais||[]).forEach(function(a){var chip=String((a&&a.chip)||"");var c=(D.animais||{})[chip]||{};var p=relNum(a&&a.peso);if(p==null&&fonte!=="contagemsimples")p=relPesoDoDia(chip,data);if(p!=null){soma+=p;comPeso++;}n++;var id=c.nasc?faixaIdade(c.nasc):String(c.idade||"");if(id==="—")id="";linhas+="<tr>"+td(n)+tdT(chip)+tdN(p)+tdT(dt(data))+td(c.sexo||"")+td(c.raca||"")+td(id)+"</tr>";});
+(semChip||[]).forEach(function(v){var p=relNum(v);if(p!=null){soma+=p;comPeso++;}n++;linhas+="<tr>"+td(n)+td("SEM CHIP")+tdN(p)+tdT(dt(data))+td("")+td("")+td("")+"</tr>";});
+soma=Math.round(soma*100)/100;
+var cab=["FAZENDA VS — CURRAL","RELATÓRIO: "+nome+" — LOTE "+(r.codigo||""),"DATA: "+dt(data)];
+if(motivo)cab.push("MOTIVO: "+motivo);
+if(parceiro&&(fonte==="saida"||fonte==="entrada"))cab.push((fonte==="saida"?"CLIENTE: ":"FORNECEDOR: ")+parceiro);
+if(resp)cab.push("RESPONSÁVEL: "+resp);
+cab.push("QUANTIDADE DO LOTE: "+qtd+"   •   ANIMAIS NESTA LISTA: "+n+((semChip&&semChip.length)?("   •   SEM CHIP: "+semChip.length):""));
+cab.push("PESO TOTAL: "+(comPeso?(relKg(soma)+" KG"):"—")+((comPeso&&comPeso<n)?("   •   SEM PESO: "+(n-comPeso)):""));
+if(fonte==="manejo"){var mesmos=(D.manejosLotes||[]).filter(function(l){return l.data===r.data;});var sq=0;mesmos.forEach(function(l){sq+=Number(l.qtd)||0;});cab.push("ATENÇÃO: O SISTEMA GUARDA AS PESAGENS POR DIA, NÃO POR MANEJO. ESTA LISTA TRAZ AS PESAGENS GUARDADAS EM "+dt(data)+(mesmos.length>1?(" ("+mesmos.length+" MANEJOS NESSE DIA, "+sq+" ANIMAIS NO TOTAL)"):""));}
+if(isLog&&j&&j.semLista)cab.push("ATENÇÃO: ESTE LOTE FOI ENVIADO ANTES DE O SISTEMA GUARDAR A LISTA DE ANIMAIS. SÓ TEM A QUANTIDADE.");
+var h='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1">';
+for(var i=0;i<cab.length;i++)h+='<tr><td colspan="7" style="font-weight:bold'+(i<2?";font-size:14pt":"")+'">'+esc(cab[i])+'</td></tr>';
+h+='<tr><th>#</th><th>CHIP</th><th>PESO (KG)</th><th>DATA</th><th>SEXO</th><th>RAÇA</th><th>IDADE (HOJE)</th></tr>'+linhas;
+h+='<tr><th colspan="2">TOTAL: '+n+(n===1?" ANIMAL":" ANIMAIS")+'</th>'+tdN(comPeso?soma:null,"th")+'<th colspan="4"></th></tr></table></body></html>';
+var blob=new Blob([String.fromCharCode(65279)+h],{type:"application/vnd.ms-excel"});var el=document.createElement("a");el.href=URL.createObjectURL(blob);el.download="curral-"+relArq(nome)+"-lote-"+relArq(r.codigo)+"-"+relArq(dt(data))+".xls";document.body.appendChild(el);el.click();setTimeout(function(){document.body.removeChild(el);URL.revokeObjectURL(el.href);},0);}
 /* ABA SAIDA: motivo (em vermelho quando falta), peso total do lote e quantos animais vieram SEM CHIP (lotes do tablet). */
 function slMotivo(l){var m=String((l&&l.motivo)||"").trim();return m?esc(m):'<span class="neg" style="font-weight:700">SEM MOTIVO</span>';}
 function slKg(v){var n=Number(v);if(isNaN(n))return "—";var t;try{t=n.toLocaleString("pt-BR",{maximumFractionDigits:1});}catch(e){t=String(Math.round(n*10)/10).replace(".",",");}return t+" kg";}
@@ -220,7 +252,7 @@ function render(){
  try{aplicarFiltros();}catch(e){}
 }
 function carregar(){fetch("/curral/dados"+location.search).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){D=j;document.getElementById("upd").textContent="Atualizado agora • dados do app (curral-sync)";var ae=document.activeElement;var digitando=ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);if(!digitando)render();}}).catch(function(){});}
-document.addEventListener("click",function(ev){var t=ev.target;if(t&&t.getAttribute){var id=t.getAttribute("data-edit");if(id)editCadastro(id);var le=t.getAttribute("data-lote-edit");if(le){var a=le.split("|");editarLote(a[0],a.slice(1).join("|"));}var ld=t.getAttribute("data-lote-del");if(ld){var b=ld.split("|");excluirLote(b[0],b.slice(1).join("|"));}var cd=t.getAttribute("data-chip-del");if(cd!=null&&cd!=="")excluirChip(parseInt(cd,10));var ie=t.getAttribute("data-iatf-edit");if(ie)editarIatf(ie);var idl=t.getAttribute("data-iatf-del");if(idl)excluirIatf(idl);var lx=t.getAttribute("data-lote-xls");if(lx)baixarLoteExcel(lx);}});
+document.addEventListener("click",function(ev){var t=ev.target;if(t&&t.getAttribute){var id=t.getAttribute("data-edit");if(id)editCadastro(id);var le=t.getAttribute("data-lote-edit");if(le){var a=le.split("|");editarLote(a[0],a.slice(1).join("|"));}var ld=t.getAttribute("data-lote-del");if(ld){var b=ld.split("|");excluirLote(b[0],b.slice(1).join("|"));}var cd=t.getAttribute("data-chip-del");if(cd!=null&&cd!=="")excluirChip(parseInt(cd,10));var ie=t.getAttribute("data-iatf-edit");if(ie)editarIatf(ie);var idl=t.getAttribute("data-iatf-del");if(idl)excluirIatf(idl);var lx=t.getAttribute("data-lote-xls");if(lx)baixarLoteExcel(lx);var lr=t.getAttribute("data-lote-rel");if(lr){var c2=lr.split("|");relBaixar(c2[0],c2.slice(1).join("|"));}}});
 window.addEventListener("message",function(e){if(e&&e.data&&e.data.curralTab){atual=e.data.curralTab;window.__loteEdit=null;render();}});
 carregar();setInterval(carregar,5000);
 </script></body></html>`;
@@ -362,18 +394,23 @@ function aplicarManejo(estado, body) {
       });
       if (estado.saidas.length > 5000) estado.saidas = estado.saidas.slice(-5000);
     } else if (tipo === "pesagem" || tipo === "contagem" || tipo === "contagemsimples") {
-      if (a.peso != null) atual.peso = a.peso;
+      // So vale peso MAIOR QUE ZERO: a CONTAGEM SIMPLES nao tem balanca e manda 0, que nao pode apagar o peso do animal.
+      if (pesoMaiorQueZero(a.peso)) atual.peso = a.peso;
       if (!atual.entrada) atual.entrada = data;
     }
-    if (codigoLote) atual.codigo = codigoLote;
-    if (obsLote) atual.obs = obsLote;
-    if (respLote) atual.responsavel = respLote;
-    if (compradorLote) atual.comprador = compradorLote;
+    // PESAGEM DE ROTINA e CONTAGENS so conferem o animal: nao mudam o cadastro dele (codigo do lote de entrada,
+    // observacao, responsavel, cliente). Os dados do lote ficam no registro do lote, com a lista dos animais.
+    if (tipo !== "pesagem" && tipo !== "contagem" && tipo !== "contagemsimples") {
+      if (codigoLote) atual.codigo = codigoLote;
+      if (obsLote) atual.obs = obsLote;
+      if (respLote) atual.responsavel = respLote;
+      if (compradorLote) atual.comprador = compradorLote;
+    }
     const racaAnimal = a && a.raca ? String(a.raca) : "";
     if (racaAnimal || racaLote) atual.raca = racaAnimal || racaLote;
     if (a && a.peso != null && a.peso !== "") {
       const pnum = parseFloat(String(a.peso).replace(",", "."));
-      if (!isNaN(pnum)) {
+      if (!isNaN(pnum) && pnum > 0) {   // pesagem de 0 kg nao existe (contagem sem balanca): nao entra no historico
         const dd = String(data || "");
         if (!Array.isArray(atual.pesagens)) atual.pesagens = [];
         if (dd && !atual.pesagens.some(function (x) { return x.d === dd; })) {
@@ -563,6 +600,66 @@ function aplicarClienteNosAnimaisDoLote(estado, l) {
   }
 }
 
+function pesoMaiorQueZero(v) {
+  const p = parseFloat(String(v).replace(",", "."));
+  return !isNaN(p) && p > 0;
+}
+// Lista dos animais de um lote de PESAGEM DE ROTINA ou de CONTAGEM, pra guardar no registro: chip e peso (vazio se nao tem).
+function listaDoLote(lista) {
+  const out = [];
+  for (const a of (Array.isArray(lista) ? lista : [])) {
+    const chip = String(a && a.chip != null ? a.chip : "").replace(/\D/g, "");
+    if (!chip) continue;
+    const p = parseFloat(String(a && a.peso).replace(",", "."));
+    out.push({ chip, peso: !isNaN(p) && p > 0 ? p : null });
+    if (out.length >= 5000) break;
+  }
+  return out;
+}
+// O registro vai pra tela SEM a lista de animais do lote (pode ser grande); "lista" diz quantos animais estao guardados.
+function logSemLista(e) {
+  if (!e || !Array.isArray(e.animais)) return e;
+  const o = Object.assign({}, e);
+  delete o.animais;
+  o.lista = e.animais.length;
+  return o;
+}
+
+// MANUTENCAO (uma vez). Os lotes de PESAGEM DE ROTINA e de CONTAGEM mandados pelo aplicativo ANTES de o registro guardar a
+// lista de animais ficaram so com a quantidade. Esta rotina refaz a lista dos lotes do dia informado a partir do cadastro:
+// os animais que ficaram com o codigo desse lote e com marca de pesagem nesse dia. So grava se a quantidade bater
+// exatamente com a do registro; se nao bater, devolve o erro e nao muda nada. Nao mexe em nenhum animal.
+function refazerListaDoRegistro(estado, data) {
+  const log = Array.isArray(estado.log) ? estado.log : [];
+  const tipos = ["pesagem", "contagem", "contagemsimples"];
+  const doDia = log.filter((e) => e && tipos.includes(e.tipo) && String(e.data || "") === data);
+  const pend = doDia.filter((e) => !Array.isArray(e.animais));
+  const jaFeitos = doDia.length - pend.length;
+  if (!pend.length) return { ok: true, refeitos: 0, jaFeitos, lotes: [] };
+  const texto = (v) => String(v == null ? "" : v);
+  const an = estado.animais || {};
+  const planos = [], usados = new Set();
+  for (const e of pend) {
+    const cod = texto(e.codigo).trim();
+    if (!cod) return { erro: "REGISTRO SEM CODIGO" };
+    if (usados.has(cod)) return { erro: "DOIS REGISTROS COM O MESMO CODIGO NO DIA" };
+    usados.add(cod);
+    const lista = [];
+    for (const chip of Object.keys(an)) {
+      const r = an[chip];
+      if (!r || texto(r.codigo).trim() !== cod) continue;
+      const doDiaP = (Array.isArray(r.pesagens) ? r.pesagens : []).filter((x) => x && x.d === data)[0];
+      if (!doDiaP) return { erro: "ANIMAL COM O CODIGO DO LOTE SEM MARCA DESSE DIA" };
+      const p = Number(doDiaP.p);
+      lista.push({ chip, peso: e.tipo !== "contagemsimples" && isFinite(p) && p > 0 ? p : null });
+    }
+    if (lista.length !== (Number(e.n) || 0)) return { erro: "QUANTIDADE NAO BATE", esperados: Number(e.n) || 0, achados: lista.length };
+    planos.push({ e, lista });
+  }
+  for (const pl of planos) { pl.e.animais = pl.lista; pl.e.listaRefeita = true; }
+  return { ok: true, refeitos: planos.length, jaFeitos, lotes: planos.map((pl) => ({ tipo: pl.e.tipo, n: pl.lista.length })) };
+}
+
 // Chips de animais ativos (entraram e nao sairam) registrados pelo app.
 function chipsAtivos(estado) {
   return Object.entries(estado.animais || {})
@@ -683,7 +780,7 @@ export default {
       return json({
         ok: true,
         iatf: iatfOut,
-        log: estado.log || [],
+        log: (estado.log || []).map(logSemLista),
         animais: estado.animais || {},
         cadastros: estado.cadastros || [],
         saidas: estado.saidas || [],
@@ -702,6 +799,12 @@ export default {
       const estado = await carregar(env, fazenda);
       const fonte = String(url.searchParams.get("fonte") || "");
       const codigo = String(url.searchParams.get("codigo") || "");
+      // PESAGEM DE ROTINA e CONTAGENS: a lista de animais fica no registro do lote (a chave e a hora do envio).
+      if (fonte === "pesagem" || fonte === "contagem" || fonte === "contagemsimples") {
+        const e = (estado.log || []).filter((x) => x && x.tipo === fonte && x.ts === codigo)[0];
+        if (!e) return json({ erro: "lançamento não encontrado" }, 404);
+        return json({ ok: true, animais: Array.isArray(e.animais) ? e.animais : [], semLista: !Array.isArray(e.animais), semChip: [], comprador: e.comprador || "", motivo: e.motivo || "", data: e.data || "" });
+      }
       const campo = CAMPO_LISTA[fonte];
       if (!campo) return json({ ok: true, animais: [], comprador: "", motivo: "" });
       const l = (estado[campo] || []).filter((x) => String(x.codigo) === codigo)[0];
@@ -957,6 +1060,28 @@ export default {
       return json(r);
     }
 
+    // MANUTENCAO (uma vez): refaz a lista de animais dos lotes de pesagem e contagem do dia informado (data=AAAA-MM-DD)
+    // que ficaram so com a quantidade. Guarda uma copia do estado antes de mudar. So devolve contagens.
+    if ((request.method === "GET" || request.method === "POST") && url.pathname === "/curral/lista-do-registro") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const data = String(url.searchParams.get("data") || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return json({ erro: "informe a data (data=AAAA-MM-DD)" }, 400);
+      const fazenda = fazendaDe(url, null);
+      const bruto = await env.SYNC.get("estado:" + fazenda);
+      if (!bruto) return json({ erro: "sem dados" }, 404);
+      let estado;
+      try { estado = JSON.parse(bruto); } catch { return json({ erro: "estado ilegível" }, 500); }
+      if (!estado || typeof estado !== "object") return json({ erro: "estado ilegível" }, 500);
+      const r = refazerListaDoRegistro(estado, data);
+      if (!r.ok) return json(r, 409);
+      if (r.refeitos) {
+        r.copia = "copia:" + fazenda + ":antes-lista-do-registro:" + new Date().toISOString();
+        await env.SYNC.put(r.copia, bruto, { expirationTtl: 90 * 24 * 3600 });
+        await salvar(env, fazenda, estado);
+      }
+      return json(r);
+    }
+
     if (request.method === "POST" && url.pathname === "/curral/iatf-salvar") {
       if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
       let body;
@@ -1043,6 +1168,9 @@ export default {
           });
           if (semChip.length) registroLog.semChip = semChip.slice(0, 2000);
         }
+        // PESAGEM DE ROTINA e CONTAGENS: o registro do lote guarda a lista dos animais (chip e peso, se tiver), pro
+        // relatorio em Excel do lote. A lista nao vai junto no /curral/dados (pra ficar leve): a tela pede quando precisa.
+        if (body.tipo === "pesagem" || body.tipo === "contagem" || body.tipo === "contagemsimples") registroLog.animais = listaDoLote(body.animais);
         // Toda SAIDA do aplicativo vira LOTE na lista de SAIDA (o que a aba SAIDA mostra), contando tambem os SEM CHIP.
         if (saidaApp) {
           registroLog.codigo = saidaApp.codigo;
