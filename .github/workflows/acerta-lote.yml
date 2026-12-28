@@ -1,0 +1,30 @@
+# Acerta campos de um lote do Curral (o mesmo que o botao EDITAR da tela faz: motivo e cliente, por exemplo).
+# Este repositorio e aberto: o conteudo do acerto NAO fica escrito aqui. Ele vem junto com o pedido e e lido direto
+# do arquivo do pedido, sem aparecer no registro. No registro so aparece o codigo da resposta (200 = gravou).
+name: Acerta lote do Curral (sem dados no registro)
+on:
+  workflow_dispatch:
+    inputs:
+      acertos:
+        description: "lista de acertos em JSON (nao aparece no registro)"
+        required: true
+jobs:
+  acerta:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Envia os acertos (so mostra o codigo da resposta)
+        run: |
+          set -u
+          n=$(jq -r '.inputs.acertos | fromjson | length' "$GITHUB_EVENT_PATH" 2>/dev/null || echo 0)
+          echo "acertos pedidos: $n"
+          i=0; falhas=0
+          while [ "$i" -lt "$n" ]; do
+            jq -c ".inputs.acertos | fromjson | .[$i]" "$GITHUB_EVENT_PATH" > corpo.json
+            cod=$(curl -s --max-time 60 -o resp.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data-binary @corpo.json "https://curral-sync.gessicafazendavs.workers.dev/curral/lote-salvar?fazenda=VS")
+            gravou=$(jq -r '.ok // false' resp.json 2>/dev/null || echo false)
+            echo "acerto $((i+1)): resposta $cod | gravou: $gravou"
+            [ "$gravou" = "true" ] || falhas=$((falhas+1))
+            i=$((i+1))
+          done
+          rm -f corpo.json resp.json
+          [ "$n" -gt 0 ] && [ "$falhas" -eq 0 ]
