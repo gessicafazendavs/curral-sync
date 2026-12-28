@@ -1,0 +1,23 @@
+name: Conferencia do tempo de resposta
+# Mede quanto tempo o servidor do Curral leva para responder. So mostra o codigo da resposta e os tempos:
+# nao mostra nenhum dado, nao faz login e nao grava nada.
+# So roda quando alguem com acesso ao repositorio manda rodar (Actions > Run workflow).
+on:
+  workflow_dispatch:
+jobs:
+  confere:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tempo de resposta (so tempos, sem dados)
+        run: |
+          set -u
+          SITE="https://curral-sync.gessicafazendavs.workers.dev"
+          echo "== /saude (resposta simples)"
+          for i in 1 2 3; do
+            curl -sS -o /dev/null --max-time 60 -w "http=%{http_code} ate_o_primeiro_byte=%{time_starttransfer}s total=%{time_total}s\n" "$SITE/saude?c=$(date +%s)$i" || true
+          done
+          echo "== /curral/dados (le o estado inteiro; a resposta nao e mostrada)"
+          for i in 1 2 3 4 5 6; do
+            curl -sS -o /dev/null --max-time 60 -w "http=%{http_code} ate_o_primeiro_byte=%{time_starttransfer}s total=%{time_total}s bytes=%{size_download}\n" "$SITE/curral/dados?fazenda=VS&c=$(date +%s)$i" || true
+          done
+          echo "== fim"
