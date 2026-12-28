@@ -903,13 +903,26 @@ export default {
           const p = parseFloat(String(a && a.peso).replace(",", "."));
           return s + (isNaN(p) ? 0 : p);
         }, 0);
-        estado.log.push({
+        const registroLog = {
           tipo: body.tipo || "", lote: String(body.lote || ""), data: String(body.data || ""),
           codigo: String(body.codigo || ""), motivo: String(body.motivo || ""), responsavel: String(body.responsavel || ""),
           comprador: String(body.comprador || ""), raca: String(body.raca || ""),
           pesoTotal: somaPesoLog,
           n: Array.isArray(body.animais) ? body.animais.length : 0, ts: new Date().toISOString(),
-        });
+        };
+        // SAIDA com animal SEM CHIP (app v9.27: OK sem chip grava so o peso). Esse animal nao da baixa em
+        // ninguem do cadastro (nao se sabe qual e); o peso de cada um fica guardado aqui, no registro do
+        // lote, pra nao se perder. O "n" e o "pesoTotal" acima ja contam com eles.
+        if (body.tipo === "saida") {
+          const semChip = (Array.isArray(body.animais) ? body.animais : []).filter(function (a) {
+            return String(a && a.chip != null ? a.chip : "").replace(/\D/g, "").length < 8;
+          }).map(function (a) {
+            const p = parseFloat(String(a && a.peso).replace(",", "."));
+            return isNaN(p) ? 0 : p;
+          });
+          if (semChip.length) registroLog.semChip = semChip.slice(0, 2000);
+        }
+        estado.log.push(registroLog);
         if (estado.log.length > 1000) estado.log = estado.log.slice(-1000);
         await salvar(env, fazenda, estado);
         return json({ ok: true, alertas: calcularAlertas(estado) });
