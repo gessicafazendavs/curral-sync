@@ -12,6 +12,9 @@ jobs:
           set -u
           B="https://curral-sync.gessicafazendavs.workers.dev"
           curl -s --max-time 90 -o dados.json -w "dados: %{http_code} em %{time_total}s\n" "$B/curral/dados?fazenda=VS"
+          curl -s --max-time 60 -o tela.html -w "tela: %{http_code}\n" "$B/aplicativo"
+          echo "tela: botao EXCEL de cada lote (vezes que aparece no programa da tela): $(grep -o 'data-lote-rel' tela.html | wc -l) | funcao do relatorio: $(grep -c 'function relGerar' tela.html) | rota de manutencao no ar: $(curl -s -o /dev/null -w '%{http_code}' "$B/curral/lista-do-registro?fazenda=VS&data=2000-01-01")"
+          rm -f tela.html
           cat > lista.js <<'JS'
           const d = JSON.parse(require("fs").readFileSync("dados.json", "utf8"));
           const ult = (a) => a.slice().sort((x, y) => String(y.data || "").localeCompare(String(x.data || "")) || (parseInt(y.codigo, 10) || 0) - (parseInt(x.codigo, 10) || 0)).slice(0, 6).map((l) => l.codigo);
