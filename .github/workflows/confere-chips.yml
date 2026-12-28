@@ -1,0 +1,62 @@
+# Confere o formato dos chips cadastrados (o que o aplicativo do Curral usa pra aceitar ou recusar um chip).
+# Este repositorio e aberto: aqui so aparecem CONTAGENS e SIM/NAO, nunca chip, nome, peso ou outro dado.
+name: Confere os chips (so contagens, sem dados)
+on:
+  workflow_dispatch:
+    inputs:
+      chips:
+        description: "chips para conferir, separados por virgula (a resposta e so sim/nao)"
+        required: false
+        default: ""
+jobs:
+  confere:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixa e confere (so contagens e sim/nao)
+        env:
+          CHIPS: ${{ inputs.chips }}
+        run: |
+          set -u
+          curl -s --max-time 90 -o dados.json -w "curral: %{http_code} em %{time_total}s\n" "https://curral-sync.gessicafazendavs.workers.dev/curral/dados?fazenda=VS"
+          curl -s --max-time 90 -o gado.json -w "gado: %{http_code} em %{time_total}s\n" "https://fazenda-vs.gessicafazendavs.workers.dev/api/chips-gado"
+          cat > confere.js <<'JS'
+          const fs = require("fs");
+          const d = JSON.parse(fs.readFileSync("dados.json", "utf8"));
+          let gado = null; try { const g = JSON.parse(fs.readFileSync("gado.json", "utf8")); if (Array.isArray(g)) gado = g.map(String); } catch {}
+          const an = d.animais || {};
+          const chaves = Object.keys(an);
+          const pct = (n, t) => (t ? (100 * n / t).toFixed(1) + "%" : "-");
+          const forma = (lista) => { const t = lista.length; const c = { d15: 0, d14: 0, d16: 0, outro: 0, nd: 0 }; for (const k of lista) { if (/\D/.test(k)) c.nd++; else if (k.length === 15) c.d15++; else if (k.length === 14) c.d14++; else if (k.length === 16) c.d16++; else c.outro++; } return "15 digitos: " + pct(c.d15, t) + " | 14 digitos: " + c.d14 + " | 16 digitos: " + c.d16 + " | outro tamanho: " + c.outro + " | com letra, espaco ou simbolo: " + c.nd; };
+          const ativos = chaves.filter((k) => an[k] && !an[k].saida);
+          const comSaida = chaves.filter((k) => an[k] && an[k].saida);
+          console.log("CURRAL, todos os cadastrados  ->", forma(chaves));
+          console.log("CURRAL, so os ATIVOS          ->", forma(ativos));
+          console.log("LISTA DO GADO                 ->", gado === null ? "NAO FOI LIDA" : (gado.length === 0 ? "VAZIA" : forma(gado)));
+          const set15 = new Set(chaves.filter((k) => /^\d{15}$/.test(k)));
+          let ped14 = 0, cont16 = 0;
+          for (const k of chaves) {
+            if (/^\d{14}$/.test(k)) { let achou = false; for (let x = 0; x <= 9 && !achou; x++) if (set15.has(x + k) || set15.has(k + x)) achou = true; if (achou) ped14++; }
+            if (/^\d{16}$/.test(k) && (set15.has(k.slice(1)) || set15.has(k.slice(0, 15)))) cont16++;
+          }
+          console.log("cadastrados de 14 digitos que sao PEDACO de um de 15 cadastrado:", ped14, "| de 16 que CONTEM um de 15 cadastrado:", cont16);
+          const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+          console.log("animais COM CHIP com saida na data de hoje:", (d.saidas || []).filter((s) => s && String(s.data) === hoje).length, "| cadastrados com saida = hoje:", comSaida.filter((k) => String(an[k].saida) === hoje).length);
+          const log = d.log || [];
+          console.log("registros de envio guardados:", log.length, "| com data de hoje:", log.filter((l) => String(l.ts || "").slice(0, 10) === new Date().toISOString().slice(0, 10)).length, "| ultimo:", (log[log.length - 1] || {}).ts || "-");
+          if (gado !== null) {
+            const app = new Set([...gado, ...ativos]); for (const k of comSaida) app.delete(k);
+            console.log("ATIVOS do Curral que faltariam na lista que o aplicativo monta:", ativos.filter((k) => !app.has(k)).length, "| chips da lista do Gado que nao estao no Curral:", pct(gado.filter((g) => !an[g]).length, gado.length), "| chips do Gado que o Curral ja deu saida:", pct(gado.filter((g) => an[g] && an[g].saida).length, gado.length));
+          }
+          const pedidos = String(process.env.CHIPS || "").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
+          pedidos.forEach((chip, i) => {
+            const a = an[chip];
+            let parecidos = 0;
+            for (const k of chaves) {
+              if (k === chip) continue;
+              if (k.length === chip.length) { let dif = 0; for (let j = 0; j < k.length && dif < 2; j++) if (k[j] !== chip[j]) dif++; if (dif === 1) parecidos++; }
+              else if ((k.length === chip.length - 1 && (chip.startsWith(k) || chip.endsWith(k))) || (k.length === chip.length + 1 && (k.startsWith(chip) || k.endsWith(chip)))) parecidos++;
+            }
+            console.log("CHIP PEDIDO " + (i + 1) + " (" + chip.length + " digitos): no Curral:", a ? (a.saida ? "EXISTE, COM SAIDA" + (String(a.saida) === hoje ? " DE HOJE" : " DE OUTRO DIA") : "EXISTE E ESTA ATIVO") : "NAO EXISTE", "| na lista do Gado:", gado === null ? "?" : (gado.includes(chip) ? "SIM" : "NAO"), "| cadastrados com 1 digito de diferenca dele:", parecidos);
+          });
+          JS
+          node confere.js
