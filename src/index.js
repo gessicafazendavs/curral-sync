@@ -625,41 +625,6 @@ function logSemLista(e) {
   return o;
 }
 
-// MANUTENCAO (uma vez). Os lotes de PESAGEM DE ROTINA e de CONTAGEM mandados pelo aplicativo ANTES de o registro guardar a
-// lista de animais ficaram so com a quantidade. Esta rotina refaz a lista dos lotes do dia informado a partir do cadastro:
-// os animais que ficaram com o codigo desse lote e com marca de pesagem nesse dia. So grava se a quantidade bater
-// exatamente com a do registro; se nao bater, devolve o erro e nao muda nada. Nao mexe em nenhum animal.
-function refazerListaDoRegistro(estado, data) {
-  const log = Array.isArray(estado.log) ? estado.log : [];
-  const tipos = ["pesagem", "contagem", "contagemsimples"];
-  const doDia = log.filter((e) => e && tipos.includes(e.tipo) && String(e.data || "") === data);
-  const pend = doDia.filter((e) => !Array.isArray(e.animais));
-  const jaFeitos = doDia.length - pend.length;
-  if (!pend.length) return { ok: true, refeitos: 0, jaFeitos, lotes: [] };
-  const texto = (v) => String(v == null ? "" : v);
-  const an = estado.animais || {};
-  const planos = [], usados = new Set();
-  for (const e of pend) {
-    const cod = texto(e.codigo).trim();
-    if (!cod) return { erro: "REGISTRO SEM CODIGO" };
-    if (usados.has(cod)) return { erro: "DOIS REGISTROS COM O MESMO CODIGO NO DIA" };
-    usados.add(cod);
-    const lista = [];
-    for (const chip of Object.keys(an)) {
-      const r = an[chip];
-      if (!r || texto(r.codigo).trim() !== cod) continue;
-      const doDiaP = (Array.isArray(r.pesagens) ? r.pesagens : []).filter((x) => x && x.d === data)[0];
-      if (!doDiaP) return { erro: "ANIMAL COM O CODIGO DO LOTE SEM MARCA DESSE DIA" };
-      const p = Number(doDiaP.p);
-      lista.push({ chip, peso: e.tipo !== "contagemsimples" && isFinite(p) && p > 0 ? p : null });
-    }
-    if (lista.length !== (Number(e.n) || 0)) return { erro: "QUANTIDADE NAO BATE", esperados: Number(e.n) || 0, achados: lista.length };
-    planos.push({ e, lista });
-  }
-  for (const pl of planos) { pl.e.animais = pl.lista; pl.e.listaRefeita = true; }
-  return { ok: true, refeitos: planos.length, jaFeitos, lotes: planos.map((pl) => ({ tipo: pl.e.tipo, n: pl.lista.length })) };
-}
-
 // Chips de animais ativos (entraram e nao sairam) registrados pelo app.
 function chipsAtivos(estado) {
   return Object.entries(estado.animais || {})
@@ -1057,28 +1022,6 @@ export default {
       const r = registrarSaidaComputador(estado, body || {});
       if (!r.ok) return json(r, 400);
       await salvar(env, fazenda, estado);
-      return json(r);
-    }
-
-    // MANUTENCAO (uma vez): refaz a lista de animais dos lotes de pesagem e contagem do dia informado (data=AAAA-MM-DD)
-    // que ficaram so com a quantidade. Guarda uma copia do estado antes de mudar. So devolve contagens.
-    if ((request.method === "GET" || request.method === "POST") && url.pathname === "/curral/lista-do-registro") {
-      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
-      const data = String(url.searchParams.get("data") || "").trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return json({ erro: "informe a data (data=AAAA-MM-DD)" }, 400);
-      const fazenda = fazendaDe(url, null);
-      const bruto = await env.SYNC.get("estado:" + fazenda);
-      if (!bruto) return json({ erro: "sem dados" }, 404);
-      let estado;
-      try { estado = JSON.parse(bruto); } catch { return json({ erro: "estado ilegível" }, 500); }
-      if (!estado || typeof estado !== "object") return json({ erro: "estado ilegível" }, 500);
-      const r = refazerListaDoRegistro(estado, data);
-      if (!r.ok) return json(r, 409);
-      if (r.refeitos) {
-        r.copia = "copia:" + fazenda + ":antes-lista-do-registro:" + new Date().toISOString();
-        await env.SYNC.put(r.copia, bruto, { expirationTtl: 90 * 24 * 3600 });
-        await salvar(env, fazenda, estado);
-      }
       return json(r);
     }
 
