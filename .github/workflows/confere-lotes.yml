@@ -1,0 +1,65 @@
+# Confere o que cada lote do Curral guarda para o relatorio em Excel (lista de animais e pesos).
+# Este repositorio e aberto: aqui so aparecem CONTAGENS, nunca chip, nome, peso de animal ou outro dado.
+name: Confere os lotes (so contagens, sem dados)
+on:
+  workflow_dispatch:
+jobs:
+  confere:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixa e confere (so contagens)
+        run: |
+          set -u
+          B="https://curral-sync.gessicafazendavs.workers.dev"
+          curl -s --max-time 90 -o dados.json -w "dados: %{http_code} em %{time_total}s\n" "$B/curral/dados?fazenda=VS"
+          cat > lista.js <<'JS'
+          const d = JSON.parse(require("fs").readFileSync("dados.json", "utf8"));
+          const ult = (a) => a.slice().sort((x, y) => String(y.data || "").localeCompare(String(x.data || "")) || (parseInt(y.codigo, 10) || 0) - (parseInt(x.codigo, 10) || 0)).slice(0, 6).map((l) => l.codigo);
+          const o = { entrada: ult(d.entradasLotes || []), saida: ult(d.saidasLotes || []), nascimento: ult(d.nascimentosLotes || []) };
+          require("fs").writeFileSync("pedir.txt", Object.entries(o).map(([f, cs]) => cs.map((c) => f + " " + c).join("\n")).join("\n") + "\n");
+          JS
+          node lista.js
+          mkdir -p lotes
+          while read -r f c; do [ -n "$f" ] && curl -s --max-time 60 -o "lotes/$f-$c.json" "$B/curral/lote-animais?fazenda=VS&fonte=$f&codigo=$c"; done < pedir.txt
+          cat > confere.js <<'JS'
+          const fs = require("fs");
+          const d = JSON.parse(fs.readFileSync("dados.json", "utf8"));
+          const an = d.animais || {}; const chaves = Object.keys(an);
+          const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+          const num = (v) => (v == null || v === "" ? null : Number(v));
+          const pes = (a) => (Array.isArray(a.pesagens) ? a.pesagens : []);
+          console.log("ANIMAIS:", chaves.length, "| ativos:", chaves.filter((k) => !an[k].saida).length);
+          console.log("peso atual: vazio:", chaves.filter((k) => num(an[k].peso) === null).length, "| zero:", chaves.filter((k) => num(an[k].peso) === 0).length, "| maior que zero:", chaves.filter((k) => num(an[k].peso) > 0).length);
+          console.log("animais com alguma pesagem de 0 kg:", chaves.filter((k) => pes(an[k]).some((p) => Number(p.p) === 0)).length, "| com pesagem de 0 kg na data de hoje:", chaves.filter((k) => pes(an[k]).some((p) => p.d === hoje && Number(p.p) === 0)).length, "| com pesagem maior que zero na data de hoje:", chaves.filter((k) => pes(an[k]).some((p) => p.d === hoje && Number(p.p) > 0)).length);
+          const log = d.log || [];
+          for (const e of log.filter((x) => ["pesagem", "contagem", "contagemsimples"].includes(x.tipo))) {
+            const cod = String(e.codigo || "");
+            const m = chaves.filter((k) => String(an[k].codigo == null ? "" : an[k].codigo) === cod);
+            console.log("REGISTRO", e.tipo, "| animais no registro:", e.n, "| tem lista guardada:", Array.isArray(e.animais) ? "SIM" : "NAO",
+              "| animais do cadastro com o codigo desse lote:", m.length, "| deles: ativos", m.filter((k) => !an[k].saida).length, ", peso atual zero", m.filter((k) => num(an[k].peso) === 0).length,
+              ", pesagem de 0 kg no dia do lote", m.filter((k) => pes(an[k]).some((p) => p.d === e.data && Number(p.p) === 0)).length, ", com outra pesagem maior que zero", m.filter((k) => pes(an[k]).some((p) => Number(p.p) > 0)).length,
+              ", responsavel igual ao do lote", m.filter((k) => String(an[k].responsavel || "") === String(e.responsavel || "")).length);
+          }
+          const ml = d.manejosLotes || []; const porDia = {};
+          for (const l of ml) (porDia[l.data] = porDia[l.data] || []).push(l);
+          const dias = Object.keys(porDia); const so1 = dias.filter((x) => porDia[x].length === 1);
+          let bate = 0, naoBate = 0;
+          for (const x of so1) { const n = chaves.filter((k) => pes(an[k]).some((p) => p.d === x)).length; if (n === (Number(porDia[x][0].qtd) || 0)) bate++; else naoBate++; }
+          let bateDia = 0, naoBateDia = 0;
+          for (const x of dias.filter((y) => porDia[y].length > 1)) { const n = chaves.filter((k) => pes(an[k]).some((p) => p.d === x)).length; const q = porDia[x].reduce((s, l) => s + (Number(l.qtd) || 0), 0); if (n === q) bateDia++; else naoBateDia++; }
+          console.log("MANEJOS:", ml.length, "| dias diferentes:", dias.length, "| manejos sozinhos no dia:", so1.length, "(pesagens do dia batem com a quantidade:", bate, ", nao batem:", naoBate + ")", "| manejos em dia com mais de um:", ml.length - so1.length, "(dias em que a soma bate:", bateDia, ", nao bate:", naoBateDia + ")");
+          const cabe = (l) => Object.keys(l || {}).sort().join(",");
+          console.log("campos de um manejo:", cabe(ml[0]), "| campos de um animal:", [...new Set(chaves.slice(0, 400).flatMap((k) => Object.keys(an[k])))].sort().join(","));
+          const lotesDe = { entrada: d.entradasLotes || [], saida: d.saidasLotes || [], nascimento: d.nascimentosLotes || [] };
+          for (const arq of fs.readdirSync("lotes").sort()) {
+            let j = null; try { j = JSON.parse(fs.readFileSync("lotes/" + arq, "utf8")); } catch {}
+            const [f, c] = arq.replace(".json", "").split("-");
+            const l = (lotesDe[f] || []).filter((x) => String(x.codigo) === c)[0] || {};
+            const a = (j && j.animais) || [];
+            console.log("LOTE", f, "| quantidade do lote:", l.qtd, "| animais na lista:", a.length, "| com peso no lote:", a.filter((x) => num(x.peso) > 0).length, "| sem chip:", ((j && j.semChip) || []).length,
+              "| chips que estao no cadastro:", a.filter((x) => an[x.chip]).length, "| com pesagem no cadastro na data do lote:", a.filter((x) => an[x.chip] && pes(an[x.chip]).some((p) => p.d === l.data && Number(p.p) > 0)).length,
+              "| com sexo no cadastro:", a.filter((x) => an[x.chip] && an[x.chip].sexo).length);
+          }
+          JS
+          node confere.js
+          rm -rf dados.json lotes pedir.txt
