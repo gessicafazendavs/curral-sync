@@ -682,6 +682,136 @@ function autorizado(request, env) {
   return t && t === env.SYNC_TOKEN;
 }
 
+// ===== ACERTO CURRAL x GERBOV (pedido de 29/12/2026): CONFERENCIA, so leitura =====
+// Responde SO com contagens, codigos de lote e sim/nao (este programa e aberto: nenhum chip, nome ou peso aparece na resposta).
+// O pedido (listas de chips do GerBov) vem junto na chamada e so vale se for exatamente o preparado (confere pelo resumo sha-256).
+const GERBOV_PEDIDO_SHA = "532f7ad7f39cef73e408faaafe90d96da792c94913101448747d034dad8482db";
+async function gerbovPedidoOk(texto) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
+  return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join("") === GERBOV_PEDIDO_SHA;
+}
+function gerbovConfere(estado, pedido) {
+  const animais = estado.animais || {};
+  const tem = (chip) => Object.prototype.hasOwnProperty.call(animais, chip);
+  const listas = { entrada: "entradasLotes", saida: "saidasLotes", nascimento: "nascimentosLotes", manejo: "manejosLotes" };
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const conta = (o, k) => { o[k] = (o[k] || 0) + 1; };
+  const out = { ok: true, modo: "conferir" };
+  // ---------- visao geral ----------
+  const chips = Object.keys(animais);
+  let ativos = 0, comSaida = 0, comSaidaLote = 0, semEntrada = 0, semCodigo = 0, comPesagens = 0, totalPesagens = 0, comNasc = 0, comSexo = 0;
+  const tamanhos = {}, racas = {}, sexos = {}, motivos = {};
+  for (const c of chips) {
+    const a = animais[c] || {};
+    if (a.saida) comSaida++; else ativos++;
+    if (a.saidaLote != null && a.saidaLote !== "") comSaidaLote++;
+    if (!a.entrada) semEntrada++;
+    if (a.codigo == null || a.codigo === "") semCodigo++;
+    if (arr(a.pesagens).length) { comPesagens++; totalPesagens += a.pesagens.length; }
+    if (a.nasc) comNasc++;
+    if (a.sexo) comSexo++;
+    conta(tamanhos, String(c.length)); conta(racas, String(a.raca || "(vazio)").toUpperCase()); conta(sexos, String(a.sexo || "(vazio)").toUpperCase()); conta(motivos, String(a.motivo || "(vazio)").toUpperCase());
+  }
+  out.geral = { animais: chips.length, ativos, comSaida, comSaidaLote, semEntrada, semCodigo, comPesagens, totalPesagens, comNasc, comSexo, tamanhosDeChip: tamanhos, racas, sexos, motivos,
+    saidasAvulsas: arr(estado.saidas).length, registros: arr(estado.log).length, cadastros: arr(estado.cadastros).length, camposDoEstado: Object.keys(estado).sort() };
+  // ---------- as listas de lotes ----------
+  out.listas = {};
+  const ondeChip = { entrada: {}, saida: {}, nascimento: {} };
+  for (const [fonte, campo] of Object.entries(listas)) {
+    const ls = arr(estado[campo]);
+    let somaQtd = 0, somaLista = 0, semLista = 0, diferentes = 0, comSemChip = 0, repetidos = 0, zerados = [];
+    const codigos = {};
+    for (const l of ls) {
+      const q = Number(l.qtd) || 0, n = arr(l.animais).length + arr(l.semChip).length;
+      somaQtd += q; somaLista += n;
+      if (!Array.isArray(l.animais)) semLista++;
+      if (q !== n) diferentes++;
+      if (arr(l.semChip).length) comSemChip++;
+      if (q === 0) zerados.push(String(l.codigo));
+      if (codigos[String(l.codigo)]) repetidos++; codigos[String(l.codigo)] = 1;
+      if (ondeChip[fonte]) for (const a of arr(l.animais)) { const c = String(a && a.chip || ""); if (c) (ondeChip[fonte][c] = ondeChip[fonte][c] || []).push(String(l.codigo)); }
+    }
+    const nums = Object.keys(codigos).filter((c) => /^\d+$/.test(c)).map(Number);
+    out.listas[fonte] = { lotes: ls.length, somaQtd, somaLista, semLista, qtdDiferenteDaLista: diferentes, comSemChip, codigosRepetidos: repetidos, zerados, menor: nums.length ? Math.min(...nums) : null, maior: nums.length ? Math.max(...nums) : null,
+      naoNumericos: Object.keys(codigos).filter((c) => !/^\d+$/.test(c)).length };
+  }
+  // chips que aparecem em mais de um lote (reaproveitados) e chips dos lotes que nao estao no cadastro
+  const reuso = {};
+  for (const fonte of ["entrada", "saida", "nascimento"]) {
+    let maisDeUm = 0, foraDoCadastro = 0, total = 0;
+    for (const c of Object.keys(ondeChip[fonte])) { total++; if (ondeChip[fonte][c].length > 1) maisDeUm++; if (!tem(c)) foraDoCadastro++; }
+    reuso[fonte] = { chipsNasListas: total, emMaisDeUmLote: maisDeUm, foraDoCadastro };
+  }
+  let entradaENascimento = 0; for (const c of Object.keys(ondeChip.entrada)) if (ondeChip.nascimento[c]) entradaENascimento++;
+  reuso.chipEmEntradaEEmNascimento = entradaENascimento;
+  // animal cujo codigo (lote de entrada) nao esta na lista de animais desse lote / animal com saida que nao esta em nenhum lote de saida
+  let codigoSemLote = 0, codigoForaDaLista = 0, saidaForaDasListas = 0, ativoEmListaDeSaida = 0, pesagemAntesDaEntrada = 0;
+  const lotePorCodigo = {};
+  for (const campo of ["entradasLotes", "nascimentosLotes"]) for (const l of arr(estado[campo])) lotePorCodigo[String(l.codigo)] = new Set(arr(l.animais).map((a) => String(a && a.chip || "")));
+  for (const c of chips) {
+    const a = animais[c] || {};
+    const cod = a.codigo == null ? "" : String(a.codigo);
+    if (cod) { if (!lotePorCodigo[cod]) codigoSemLote++; else if (!lotePorCodigo[cod].has(c)) codigoForaDaLista++; }
+    if (a.saida && !ondeChip.saida[c]) saidaForaDasListas++;
+    if (!a.saida && ondeChip.saida[c]) ativoEmListaDeSaida++;
+    if (a.entrada && arr(a.pesagens).some((p) => p && p.d && p.d < a.entrada)) pesagemAntesDaEntrada++;
+  }
+  out.reuso = Object.assign(reuso, { animalComCodigoQueNaoELote: codigoSemLote, animalForaDaListaDoLoteDele: codigoForaDaLista, comSaidaForaDasListasDeSaida: saidaForaDasListas, ativoQueEstaEmListaDeSaida: ativoEmListaDeSaida, comPesagemAntesDaEntrada: pesagemAntesDaEntrada });
+  // ---------- item 1 e 2: os lotes 279 a 282 do GerBov e os do tablet ----------
+  out.gerbov = {};
+  for (const cod of Object.keys(pedido.lotes)) {
+    const r = { pedidos: pedido.lotes[cod].length, noCadastro: 0, ativos: 0, comSaida: 0, porLoteDeSaida: {}, porDataDeSaida: {}, comPesagemEm2812: 0, nasListasDeSaida: {} };
+    for (const c of pedido.lotes[cod]) {
+      if (!tem(c)) continue;
+      r.noCadastro++;
+      const a = animais[c];
+      if (a.saida) { r.comSaida++; conta(r.porLoteDeSaida, String(a.saidaLote == null ? "(sem)" : a.saidaLote)); conta(r.porDataDeSaida, String(a.saida)); } else r.ativos++;
+      if (arr(a.pesagens).some((p) => p && p.d === "2026-12-28" && p.p > 0)) r.comPesagemEm2812++;
+      for (const k of (ondeChip.saida[c] || [])) conta(r.nasListasDeSaida, k);
+    }
+    out.gerbov[cod] = r;
+  }
+  out.ativos282 = { citados: pedido.ativos282.length, ativosAgora: pedido.ativos282.filter((c) => tem(c) && !animais[c].saida).length };
+  out.tablet = {};
+  const todosGerbov = {}; for (const cod of Object.keys(pedido.lotes)) for (const c of pedido.lotes[cod]) todosGerbov[c] = cod;
+  for (const cod of ["279", "280", "281", "282"]) {
+    const ls = arr(estado.saidasLotes).filter((l) => String(l.codigo) === cod);
+    out.tablet[cod] = ls.map((l) => {
+      const doGerbov = {}; let fora = 0, comPeso = 0;
+      for (const a of arr(l.animais)) { const g = todosGerbov[String(a.chip)]; if (g) conta(doGerbov, g); else fora++; if (a.peso != null && a.peso > 0) comPeso++; }
+      return { data: l.data, qtd: Number(l.qtd) || 0, comChip: arr(l.animais).length, semChip: arr(l.semChip).length, comPeso, origem: l.origem || "", codigoApp: l.codigoApp || "", temMotivo: !!String(l.motivo || "").trim(), temCliente: !!String(l.comprador || "").trim(), temResponsavel: !!String(l.responsavel || "").trim(), chipsQueSaoDoGerbov: doGerbov, chipsForaDoPedido: fora };
+    });
+  }
+  out.saidasAvulsasDosLotes = {}; for (const s of arr(estado.saidas)) { const k = String(s && s.codigo == null ? "" : s.codigo); if (["279", "280", "281", "282"].includes(k)) conta(out.saidasAvulsasDosLotes, k); }
+  // ---------- item 3: chips de teste ----------
+  const semNada = chips.filter((c) => { const a = animais[c] || {}; return !a.entrada && (a.codigo == null || a.codigo === ""); });
+  const daLista = new Set(pedido.teste);
+  out.teste = { semEntradaNemCodigo: semNada.length, dessesNaLista: semNada.filter((c) => daLista.has(c)).length, dessesForaDaLista: semNada.filter((c) => !daLista.has(c)).length,
+    tamanhoDosForaDaLista: semNada.filter((c) => !daLista.has(c)).map((c) => c.length), daListaNoCadastro: pedido.teste.filter(tem).length,
+    daListaComEntradaOuCodigo: pedido.teste.filter((c) => tem(c) && !(!animais[c].entrada && (animais[c].codigo == null || animais[c].codigo === ""))).length,
+    ativos: semNada.filter((c) => !animais[c].saida).length, comPesagens: semNada.filter((c) => arr(animais[c].pesagens).length).length,
+    emLoteDeIatf: semNada.filter((c) => Object.values(estado.iatf || {}).some((l) => arr(l && l.animais).includes(c))).length,
+    comUltrassom: semNada.filter((c) => estado.ultra && estado.ultra[c]).length,
+    emAlgumaListaDeLote: semNada.filter((c) => ondeChip.entrada[c] || ondeChip.saida[c] || ondeChip.nascimento[c]).length,
+    comMotivo: semNada.reduce((o, c) => { conta(o, String(animais[c].motivo || "(vazio)").toUpperCase()); return o; }, {}) };
+  // ---------- item 4: os 2 que faltam ----------
+  out.novos = pedido.novos.map((n) => { const a = tem(n.chip) ? animais[n.chip] : null; return { existe: !!a, ativo: !!a && !a.saida, temSaida: !!a && !!a.saida, codigo: a ? String(a.codigo == null ? "" : a.codigo) : "", saidaLote: a ? String(a.saidaLote == null ? "" : a.saidaLote) : "", pesagens: a ? arr(a.pesagens).length : 0,
+    nasListas: { entrada: ondeChip.entrada[n.chip] || [], saida: ondeChip.saida[n.chip] || [], nascimento: ondeChip.nascimento[n.chip] || [] } }; });
+  // ---------- itens 5 e 6: lotes citados ----------
+  const cita = (fonte, cod) => arr(estado[listas[fonte]]).filter((l) => String(l.codigo) === String(cod)).map((l) => ({ data: l.data, motivo: String(l.motivo || ""), qtd: Number(l.qtd) || 0, lista: arr(l.animais).length, temLista: Array.isArray(l.animais), listaNoCadastro: arr(l.animais).filter((a) => tem(String(a.chip))).length,
+    listaAtivos: arr(l.animais).filter((a) => tem(String(a.chip)) && !animais[String(a.chip)].saida).length, comEsteCodigo: chips.filter((c) => String(animais[c].codigo == null ? "" : animais[c].codigo) === String(cod)).length, comEstaSaida: chips.filter((c) => String(animais[c].saidaLote == null ? "" : animais[c].saidaLote) === String(cod)).length }));
+  out.item5 = {}; for (const cod of ["3", "257", "260", "265", "202", "207", "209", "203", "208", "210", "72", "106", "200", "193"]) out.item5[cod] = { entrada: cita("entrada", cod), saida: cita("saida", cod), nascimento: cita("nascimento", cod) };
+  out.item6 = {}; for (const cod of ["1", "10", "41", "239", "241", "24", "25", "113", "114", "192"]) out.item6[cod] = { entrada: cita("entrada", cod), saida: cita("saida", cod), nascimento: cita("nascimento", cod) };
+  // ---------- item 7 (nao mexer): os dois citados ----------
+  out.item7 = ["963000405828546", "963000405829835"].map((c) => ({ existe: tem(c), ativo: tem(c) && !animais[c].saida }));
+  // ---------- pesagens: em que datas ha mais pesagens (as pesagens gerais) ----------
+  const porMes = {}, porDia = {};
+  for (const c of chips) for (const p of arr(animais[c].pesagens)) { if (!p || !p.d) continue; conta(porMes, String(p.d).slice(0, 7)); conta(porDia, String(p.d)); }
+  out.pesagens = { porMes, diasComMaisPesagens: Object.entries(porDia).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([d, n]) => d + ":" + n), dias: Object.keys(porDia).length, manejos: arr(estado.manejosLotes).length };
+  out.conta = { ativosAgora: ativos, menos122: ativos - 122, menos24: ativos - 122 - 24, mais2: ativos - 122 - 24 + 2 };
+  return out;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1010,6 +1140,19 @@ export default {
         return json({ ok: true });
       }
       return json({ erro: "fonte inválida" }, 400);
+    }
+
+    // ACERTO CURRAL x GERBOV (pedido de 29/12/2026) — rotina temporaria: confere (so leitura, so contagens na resposta).
+    if (request.method === "POST" && url.pathname === "/curral/acerto-gerbov") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const texto = await request.text();
+      if (!(await gerbovPedidoOk(texto))) return json({ erro: "pedido diferente do preparado" }, 400);
+      const pedido = JSON.parse(texto);
+      const fazenda = fazendaDe(url, null);
+      const estado = await carregar(env, fazenda);
+      const modo = url.searchParams.get("modo") || "conferir";
+      if (modo === "conferir") return json(gerbovConfere(estado, pedido));
+      return json({ erro: "modo inválido" }, 400);
     }
 
     // DAR SAÍDA pelo computador (botão da aba SAÍDA): chip digitado, só aceita chip ATIVO.

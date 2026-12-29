@@ -1,0 +1,29 @@
+# Acerto do Curral para ficar igual ao GerBov (pedido de 29/12/2026).
+# Este repositorio e aberto: as listas de chips do pedido NAO ficam escritas aqui. Elas vem junto com o pedido e sao lidas direto
+# do arquivo do pedido, sem aparecer no registro. A resposta do servidor so tem contagens, codigos de lote e sim/nao.
+name: Acerto Curral x GerBov (so contagens no registro)
+on:
+  workflow_dispatch:
+    inputs:
+      pedido:
+        description: "pedido em JSON (nao aparece no registro)"
+        required: true
+      modo:
+        description: "conferir (so leitura) ou aplicar"
+        required: true
+        default: "conferir"
+jobs:
+  acerto:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Envia o pedido (a resposta so tem contagens)
+        run: |
+          set -u
+          jq -j '.inputs.pedido' "$GITHUB_EVENT_PATH" > pedido.json
+          modo=$(jq -r '.inputs.modo' "$GITHUB_EVENT_PATH")
+          case "$modo" in conferir|aplicar|simular) ;; *) echo "modo invalido"; exit 1;; esac
+          cod=$(curl -s --max-time 120 -o resp.json -w "%{http_code}" -X POST -H "Content-Type: text/plain; charset=utf-8" --data-binary @pedido.json "https://curral-sync.gessicafazendavs.workers.dev/curral/acerto-gerbov?fazenda=VS&modo=$modo")
+          echo "resposta: $cod"
+          jq -c . resp.json 2>/dev/null || head -c 300 resp.json
+          rm -f pedido.json resp.json
+          [ "$cod" = "200" ]
