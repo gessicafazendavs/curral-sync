@@ -809,6 +809,41 @@ function gerbovConfere(estado, pedido) {
   for (const c of chips) for (const p of arr(animais[c].pesagens)) { if (!p || !p.d) continue; conta(porMes, String(p.d).slice(0, 7)); conta(porDia, String(p.d)); }
   out.pesagens = { porMes, diasComMaisPesagens: Object.entries(porDia).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([d, n]) => d + ":" + n), dias: Object.keys(porDia).length, manejos: arr(estado.manejosLotes).length };
   out.conta = { ativosAgora: ativos, menos122: ativos - 122, menos24: ativos - 122 - 24, mais2: ativos - 122 - 24 + 2 };
+  // ---------- segunda parte: datas de entrada, codigos, chip reaproveitado e pesagens de outro animal ----------
+  const dataDoLote = {}, dataSaidaDoChip = {};
+  for (const campo of ["entradasLotes", "nascimentosLotes"]) for (const l of arr(estado[campo])) dataDoLote[String(l.codigo)] = String(l.data || "");
+  for (const l of arr(estado.saidasLotes)) for (const a of arr(l.animais)) { const c = String(a && a.chip || ""); if (c) (dataSaidaDoChip[c] = dataSaidaDoChip[c] || []).push(String(l.data || "")); }
+  const entradas = {}, codigosSemLote = {}, camposAnimal = {}, camposSaida = {};
+  let entradaIgualAoLote = 0, entradaDiferenteDoLote = 0, pesAntesNasc = 0, nPesAntesNasc = 0, pesAntesLote = 0, nPesAntesLote = 0, pesAntesSaidaAnterior = 0, nPesAntesSaidaAnterior = 0, saidaAnteriorDepoisDoLote = 0, nascDepoisDoLote = 0, nascIgualAoLote = 0, semPesagemNoLote = 0, maxPes = 0, com60 = 0, pesoZero = 0;
+  const mesesComPeso = { "2025-11": 0, "2026-05": 0, "2026-11": 0 }, pares = { "2025-11>2026-05": 0, "2026-05>2026-11": 0, "2025-11>2026-11": 0 };
+  for (const c of chips) {
+    const a = animais[c] || {};
+    for (const k of Object.keys(a)) conta(camposAnimal, k);
+    conta(entradas, String(a.entrada || "(vazio)"));
+    const cod = a.codigo == null ? "" : String(a.codigo), dl = cod ? dataDoLote[cod] : "";
+    if (cod && dl === undefined) conta(codigosSemLote, cod);
+    if (dl) { if (dl === a.entrada) entradaIgualAoLote++; else entradaDiferenteDoLote++; }
+    const ps = arr(a.pesagens).filter((p) => p && p.d);
+    if (ps.length > maxPes) maxPes = ps.length; if (ps.length >= 60) com60++;
+    if (ps.some((p) => !(p.p > 0))) pesoZero++;
+    if (a.nasc) { const n = ps.filter((p) => p.d < a.nasc).length; if (n) { pesAntesNasc++; nPesAntesNasc += n; } if (dl) { if (a.nasc > dl) nascDepoisDoLote++; else if (a.nasc === dl) nascIgualAoLote++; } }
+    if (dl) { const n = ps.filter((p) => p.d < dl).length; if (n) { pesAntesLote++; nPesAntesLote += n; } if (ps.length && !ps.some((p) => p.d === dl)) semPesagemNoLote++; }
+    const sa = (dataSaidaDoChip[c] || []).filter((d) => !a.saida || d < a.saida).sort();
+    if (sa.length) { const ult = sa[sa.length - 1]; const n = ps.filter((p) => p.d <= ult).length; if (n) { pesAntesSaidaAnterior++; nPesAntesSaidaAnterior += n; } if (dl && ult > dl) saidaAnteriorDepoisDoLote++; }
+    const meses = new Set(ps.filter((p) => p.p > 0).map((p) => p.d.slice(0, 7)));
+    for (const m of Object.keys(mesesComPeso)) if (meses.has(m)) mesesComPeso[m]++;
+    for (const k of Object.keys(pares)) { const [x, y] = k.split(">"); if (meses.has(x) && meses.has(y)) pares[k]++; }
+  }
+  for (const sd of arr(estado.saidas)) for (const k of Object.keys(sd || {})) conta(camposSaida, k);
+  const topo = (o, n) => Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, n).map(([k, v]) => k + ":" + v);
+  out.parte2 = { camposAnimal, camposSaida, entradasMaisComuns: topo(entradas, 12), entradasDiferentes: Object.keys(entradas).length, entradaIgualAoLote, entradaDiferenteDoLote, codigosQueNaoSaoLote: topo(codigosSemLote, 40),
+    nascDepoisDoLote, nascIgualAoLote, animaisComPesagemAntesDoNascimento: pesAntesNasc, pesagensAntesDoNascimento: nPesAntesNasc, animaisComPesagemAntesDoLote: pesAntesLote, pesagensAntesDoLote: nPesAntesLote, comPesagemSemSerNoDiaDoLote: semPesagemNoLote,
+    animaisComPesagemAteASaidaAnteriorDoChip: pesAntesSaidaAnterior, pesagensAteASaidaAnteriorDoChip: nPesAntesSaidaAnterior, saidaAnteriorDepoisDaDataDoLoteDoAnimal: saidaAnteriorDepoisDoLote, maiorNumeroDePesagens: maxPes, com60Pesagens: com60, comPesagemZero: pesoZero,
+    animaisComPesoNoMes: mesesComPeso, animaisComPesoNosDoisMeses: pares,
+    clienteBacural: arr(estado.cadastros).filter((c) => /BACURA/i.test(String(c && c.nome || ""))).map((c) => String(c.tipo || "").toUpperCase()), tiposDeCadastro: arr(estado.cadastros).reduce((o, c) => { conta(o, String(c && c.tipo || "(vazio)").toUpperCase()); return o; }, {}),
+    registrosPorTipo: arr(estado.log).reduce((o, e) => { conta(o, String(e && e.tipo || "")); return o; }, {}), registrosDeSaida: arr(estado.log).filter((e) => e && e.tipo === "saida").map((e) => ({ codigo: String(e.codigo || ""), codigoApp: String(e.codigoApp || ""), loteSaida: String(e.loteSaida || ""), n: e.n, semChip: arr(e.semChip).length })),
+    lotesDeSaidaComOrigem: arr(estado.saidasLotes).reduce((o, l) => { conta(o, String(l.origem || "(importado)")); return o; }, {}), envios: arr(estado.envios).length, iatfLotes: Object.keys(estado.iatf || {}).length, ultra: Object.keys(estado.ultra || {}).length,
+    tamanhoDoEstado: JSON.stringify(estado).length };
   return out;
 }
 
