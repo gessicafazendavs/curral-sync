@@ -685,7 +685,7 @@ function autorizado(request, env) {
 // ===== ACERTO CURRAL x GERBOV (pedido de 29/12/2026): CONFERENCIA, so leitura =====
 // Responde SO com contagens, codigos de lote e sim/nao (este programa e aberto: nenhum chip, nome ou peso aparece na resposta).
 // O pedido (listas de chips do GerBov) vem junto na chamada e so vale se for exatamente o preparado (confere pelo resumo sha-256).
-const GERBOV_PEDIDO_SHA = "532f7ad7f39cef73e408faaafe90d96da792c94913101448747d034dad8482db";
+const GERBOV_PEDIDO_SHA = "282bc845c863c7af7ec6dc19f32b8773d86e6fab7ac236726247a30c0079e965";
 async function gerbovPedidoOk(texto) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
   return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join("") === GERBOV_PEDIDO_SHA;
@@ -840,11 +840,203 @@ function gerbovConfere(estado, pedido) {
     nascDepoisDoLote, nascIgualAoLote, animaisComPesagemAntesDoNascimento: pesAntesNasc, pesagensAntesDoNascimento: nPesAntesNasc, animaisComPesagemAntesDoLote: pesAntesLote, pesagensAntesDoLote: nPesAntesLote, comPesagemSemSerNoDiaDoLote: semPesagemNoLote,
     animaisComPesagemAteASaidaAnteriorDoChip: pesAntesSaidaAnterior, pesagensAteASaidaAnteriorDoChip: nPesAntesSaidaAnterior, saidaAnteriorDepoisDaDataDoLoteDoAnimal: saidaAnteriorDepoisDoLote, maiorNumeroDePesagens: maxPes, com60Pesagens: com60, comPesagemZero: pesoZero,
     animaisComPesoNoMes: mesesComPeso, animaisComPesoNosDoisMeses: pares,
-    clienteBacural: arr(estado.cadastros).filter((c) => /BACURA/i.test(String(c && c.nome || ""))).map((c) => String(c.tipo || "").toUpperCase()), tiposDeCadastro: arr(estado.cadastros).reduce((o, c) => { conta(o, String(c && c.tipo || "(vazio)").toUpperCase()); return o; }, {}),
+    clienteDoPedido: arr(estado.cadastros).filter((c) => String(c && c.nome || "").trim().toUpperCase() === String((pedido.tablet || {}).comprador || "?").trim().toUpperCase()).map((c) => String(c.tipo || "").toUpperCase()), tiposDeCadastro: arr(estado.cadastros).reduce((o, c) => { conta(o, String(c && c.tipo || "(vazio)").toUpperCase()); return o; }, {}),
     registrosPorTipo: arr(estado.log).reduce((o, e) => { conta(o, String(e && e.tipo || "")); return o; }, {}), registrosDeSaida: arr(estado.log).filter((e) => e && e.tipo === "saida").map((e) => ({ codigo: String(e.codigo || ""), codigoApp: String(e.codigoApp || ""), loteSaida: String(e.loteSaida || ""), n: e.n, semChip: arr(e.semChip).length })),
     lotesDeSaidaComOrigem: arr(estado.saidasLotes).reduce((o, l) => { conta(o, String(l.origem || "(importado)")); return o; }, {}), envios: arr(estado.envios).length, iatfLotes: Object.keys(estado.iatf || {}).length, ultra: Object.keys(estado.ultra || {}).length,
     tamanhoDoEstado: JSON.stringify(estado).length };
   return out;
+}
+
+// ===== ACERTO CURRAL x GERBOV (pedido de 29/12/2026): APLICAR =====
+// Faz o que o pedido manda e que da para fazer com os dados que vieram nele:
+//  1) as saidas 279 (morte), 280, 281 e 282 (venda) do GerBov passam a existir no Curral, com todos os chips, e cada animal fica com a
+//     saida do lote certo (os 122 que ainda estavam ativos saem; os 94 que sairam pelo tablet trocam para o lote do GerBov);
+//  2) os 4 lotes do tablet que tinham pego os numeros 279 a 282 viram T02, T03, T04 e T05 (codigo que nao e numero do GerBov): T02 e T03
+//     continuam inteiros (sem chip); T04 e T05 ficam so com os animais SEM CHIP (os com chip estao nas saidas do GerBov). O peso que o
+//     tablet pegou de cada animal com chip continua na pesagem do animal (28/12), fica anotado na lista do lote do GerBov (pesoTablet)
+//     e a lista original do tablet fica guardada no proprio lote T (campo "tablet");
+//  3) os 24 chips de teste (sem data de entrada e sem codigo) saem do cadastro e ficam guardados no arquivo (nao sao jogados fora);
+//  4) entram os 2 animais ativos da entrada 265 que faltavam;
+//  5) saida 72 passa da lista de ENTRADA para a de SAIDA; saida 106 e criada; os lotes 202, 207, 209 (nascimento) e 203, 208, 210
+//     (morte) ficam com a quantidade do GerBov (1, 2 e 1), como animais sem o numero do chip; a entrada 265 ganha o animal que faltava;
+//  6) os 10 lotes vazios que so existiam no Curral saem das listas e ficam guardados no arquivo.
+// So muda se TUDO conferir antes (do jeito que a conferencia achou) e so devolve "ok" se fechar no fim (2.236 ativos, IATF igual).
+// A resposta so tem contagens e codigos de lote.
+const GERBOV_FEITO = "acertoGerbov20261229";
+function gerbovAplica(estado, pedido, agora) {
+  if (estado[GERBOV_FEITO]) return { ok: true, jaFeito: true, em: String(estado[GERBOV_FEITO].em || "") };
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const animais = estado.animais || {};
+  const tem = (chip) => Object.prototype.hasOwnProperty.call(animais, chip);
+  const falha = (motivo, extra) => ({ erro: "os dados não estão como o esperado: " + motivo, ...(extra || {}) });
+  const umLote = (campo, cod) => { const ls = arr(estado[campo]).filter((l) => l && String(l.codigo) === String(cod)); return ls.length === 1 ? ls[0] : null; };
+  const semLote = (cod) => ["entradasLotes", "saidasLotes", "nascimentosLotes"].every((c) => !arr(estado[c]).some((l) => l && String(l.codigo) === String(cod)));
+  const vazio = (l) => !!l && (Number(l.qtd) || 0) === 0 && arr(l.animais).length === 0 && arr(l.semChip).length === 0;
+  // Data, motivo, cliente e peso de cada saida do GerBov (e o motivo e o cliente certos dos lotes do tablet) vem no pedido:
+  // este programa e aberto e nao leva nome de cliente escrito.
+  const G = pedido.lotes || {}, dados = pedido.saidas || {}, doTablet = pedido.tablet || {};
+  const ORDEM = ["279", "280", "281", "282"];
+  // ---------------- conferencias (nada e mudado antes de todas passarem) ----------------
+  if (ORDEM.some((c) => !Array.isArray(G[c])) || Object.keys(G).length !== 4) return falha("listas do pedido");
+  if (Object.keys(dados).length !== 4 || ORDEM.some((c) => { const d = dados[c]; return !d || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.data)) || typeof d.motivo !== "string" || !d.motivo || typeof d.comprador !== "string" || !(d.peso === null || (typeof d.peso === "number" && d.peso > 0 && d.peso < 3000)); })) return falha("dados das saídas no pedido");
+  if (typeof doTablet.motivo !== "string" || !doTablet.motivo || typeof doTablet.comprador !== "string" || !doTablet.comprador) return falha("dados dos lotes do tablet no pedido");
+  const pesagensNovas = ORDEM.reduce((s, c) => s + (dados[c].peso != null ? { "279": 1, "280": 52, "281": 53, "282": 16 }[c] : 0), 0);
+  const tablet = {};
+  for (const [cod, app, comChip, semChip] of [["279", "02", 0, 55], ["280", "03", 0, 51], ["281", "04", 45, 7], ["282", "05", 49, 6]]) {
+    const l = umLote("saidasLotes", cod);
+    if (!l || l.origem !== "tablet" || String(l.codigoApp || "") !== app || l.data !== "2026-12-28" || arr(l.animais).length !== comChip || arr(l.semChip).length !== semChip || (Number(l.qtd) || 0) !== comChip + semChip) return falha("lote " + cod + " do tablet");
+    tablet[cod] = l;
+  }
+  for (const t of ["T02", "T03", "T04", "T05"]) if (!semLote(t)) return falha("já existe o lote " + t);
+  const doGerbov = {}; for (const cod of ORDEM) for (const c of G[cod]) { if (doGerbov[c]) return falha("chip em duas listas do pedido"); doGerbov[c] = cod; }
+  const pesoTablet = {}, loteTablet = {};
+  for (const cod of ["281", "282"]) for (const a of tablet[cod].animais) { const c = String(a.chip); if (!doGerbov[c] || loteTablet[c] !== undefined) return falha("chip do lote " + cod + " do tablet fora das listas do GerBov"); pesoTablet[c] = a.peso; loteTablet[c] = cod; }
+  const esperado = { "279": [1, 0], "280": [52, 1], "281": [53, 0], "282": [16, 93] };   // [ativos, ja com saida pelo tablet]
+  for (const cod of ORDEM) {
+    let ativos = 0, sairam = 0;
+    for (const c of G[cod]) {
+      if (!tem(c)) return falha("animal do lote " + cod + " do GerBov fora do cadastro");
+      const a = animais[c];
+      if (!a.saida) { if (loteTablet[c] !== undefined) return falha("animal ativo que está em lote do tablet"); ativos++; }
+      else { if (a.saida !== "2026-12-28" || loteTablet[c] === undefined || String(a.saidaLote) !== loteTablet[c]) return falha("saída diferente da do tablet no lote " + cod); sairam++; }
+    }
+    if (ativos !== esperado[cod][0] || sairam !== esperado[cod][1]) return falha("contagem do lote " + cod + " do GerBov", { ativos, sairam });
+  }
+  if (arr(pedido.ativos282).length !== 16 || pedido.ativos282.some((c) => doGerbov[c] !== "282" || animais[c].saida)) return falha("os 16 ativos do lote 282");
+  const avulsas = arr(estado.saidas).filter((s) => s && loteTablet[String(s.chip)] !== undefined && String(s.codigo) === loteTablet[String(s.chip)]);
+  if (avulsas.length !== 94 || new Set(avulsas.map((s) => String(s.chip))).size !== 94) return falha("registro de saída dos 94 do tablet", { achados: avulsas.length });
+  const registros = arr(estado.log).filter((e) => e && e.tipo === "saida" && ORDEM.includes(String(e.loteSaida || "")));
+  if (registros.length !== 4 || new Set(registros.map((e) => String(e.loteSaida))).size !== 4) return falha("registros de envio das 4 saídas do tablet", { achados: registros.length });
+  // chips de teste: sem data de entrada e sem codigo
+  const chips = Object.keys(animais);
+  const teste = chips.filter((c) => { const a = animais[c] || {}; return !a.entrada && (a.codigo == null || a.codigo === ""); });
+  const daLista = new Set(pedido.teste);
+  if (daLista.size !== 23 || teste.length !== 24 || teste.filter((c) => daLista.has(c)).length !== 23) return falha("chips de teste", { achados: teste.length });
+  const outro = teste.filter((c) => !daLista.has(c));
+  if (outro.length !== 1 || outro[0].length !== 15 || doGerbov[outro[0]]) return falha("o 24º chip de teste");
+  if (teste.some((c) => animais[c].saida || arr(animais[c].pesagens).length || animais[c].sexo || animais[c].nasc || animais[c].raca)) return falha("chip de teste com dados de animal");
+  const nasListas = new Set(); for (const campo of ["entradasLotes", "saidasLotes", "nascimentosLotes"]) for (const l of arr(estado[campo])) for (const a of arr(l && l.animais)) nasListas.add(String(a && a.chip));
+  if (teste.some((c) => nasListas.has(c))) return falha("chip de teste em lista de lote");
+  if (teste.some((c) => Object.values(estado.iatf || {}).some((l) => arr(l && l.animais).includes(c)))) return falha("chip de teste em lote do IATF");
+  // os 2 que faltam, entrada 265
+  const l265 = umLote("entradasLotes", "265");
+  if (!l265 || l265.data !== "2026-11-17" || arr(l265.animais).length !== 63 || (Number(l265.qtd) || 0) !== 63 || arr(l265.semChip).length) return falha("entrada 265");
+  if (arr(pedido.novos).length !== 2 || pedido.novos.some((n) => tem(n.chip) || doGerbov[n.chip] || daLista.has(n.chip))) return falha("os 2 animais que faltam já estão no cadastro");
+  const na265 = pedido.novos.map((n) => l265.animais.some((a) => String(a.chip) === n.chip));
+  if (na265[0] !== true || na265[1] !== false) return falha("os 2 animais na lista da entrada 265");
+  // lotes vazios que so existem no Curral
+  const vazios = [["entradasLotes", "1"], ["entradasLotes", "10"], ["entradasLotes", "41"], ["entradasLotes", "239"], ["entradasLotes", "241"], ["saidasLotes", "24"], ["saidasLotes", "25"], ["saidasLotes", "113"], ["saidasLotes", "114"], ["saidasLotes", "192"]];
+  for (const [campo, cod] of vazios) {
+    if (!vazio(umLote(campo, cod))) return falha("lote vazio " + cod);
+    if (chips.some((c) => String(animais[c].codigo == null ? "" : animais[c].codigo) === cod || String(animais[c].saidaLote == null ? "" : animais[c].saidaLote) === cod)) return falha("animal usando o lote vazio " + cod);
+  }
+  // lotes que ficam com a quantidade do GerBov (animais sem o numero do chip); as datas tem que ser as do GerBov
+  const semChipGerbov = [["nascimentosLotes", "202", 1, "2026-08-19"], ["nascimentosLotes", "207", 2, "2026-07-20"], ["nascimentosLotes", "209", 1, "2026-08-21"], ["saidasLotes", "203", 1, "2026-08-19"], ["saidasLotes", "208", 2, "2026-07-25"], ["saidasLotes", "210", 1, "2026-08-21"]];
+  for (const [campo, cod, , data] of semChipGerbov) { const l = umLote(campo, cod); if (!vazio(l) || l.data !== data) return falha("lote " + cod); }
+  const l72 = umLote("entradasLotes", "72");
+  if (!l72 || l72.data !== "2025-10-20" || arr(l72.animais).length !== 1 || (Number(l72.qtd) || 0) !== 1 || tem(String(l72.animais[0].chip)) || arr(estado.saidasLotes).some((l) => l && String(l.codigo) === "72") || arr(estado.nascimentosLotes).some((l) => l && String(l.codigo) === "72")) return falha("lote 72");
+  if (!semLote("106")) return falha("o lote 106 já existe");
+  const ativosAntes = chips.filter((c) => !animais[c].saida).length;
+  if (chips.length !== 2474 || ativosAntes !== 2380) return falha("total de animais", { animais: chips.length, ativos: ativosAntes });
+  const iatfAntes = JSON.stringify([estado.iatf || {}, estado.ultra || {}]);
+  const pesagensAntes = chips.reduce((s, c) => s + arr(animais[c].pesagens).length, 0);
+  const semChipAntes = ORDEM.reduce((s, c) => s + tablet[c].semChip.length, 0), pesoSemChipAntes = ORDEM.reduce((s, c) => s + tablet[c].semChip.reduce((x, p) => x + (Number(p) || 0), 0), 0);
+
+  // ---------------- daqui para baixo muda ----------------
+  const rel = { tablet: {}, gerbov: {}, teste: {}, novos: 0, lotes: {} };
+  // 2) os lotes do tablet viram T02..T05
+  const nomes = { "279": "T02", "280": "T03", "281": "T04", "282": "T05" };
+  for (const cod of ORDEM) {
+    const l = tablet[cod], novo = nomes[cod];
+    l.tablet = { codigoAntes: cod, qtd: Number(l.qtd) || 0, comChip: arr(l.animais).length, semChip: arr(l.semChip).length };
+    l.codigo = novo; l.motivo = doTablet.motivo; l.comprador = doTablet.comprador;
+    if (arr(l.animais).length) {
+      const para = Array.from(new Set(l.animais.map((a) => doGerbov[String(a.chip)]))).sort();
+      l.obs = ("LOTE " + l.codigoApp + " DO TABLET: " + l.tablet.qtd + " CAB. — OS " + l.tablet.comChip + " COM CHIP ESTÃO " + (para.length > 1 ? "NAS SAÍDAS " + para.join(" E ") : "NA SAÍDA " + para[0]) + " DO GERBOV; AQUI FICAM OS " + l.tablet.semChip + " SEM CHIP").slice(0, 200);
+      l.tablet.animais = l.animais;      // a lista que o tablet mandou (chip e peso de cada um) continua guardada
+      l.animais = []; l.qtd = arr(l.semChip).length;
+    }
+    rel.tablet[novo] = { eraOLote: cod, qtd: l.qtd, semChip: arr(l.semChip).length, comChipQueForamProGerbov: l.tablet.comChip };
+  }
+  for (const e of registros) { const novo = nomes[String(e.loteSaida)]; e.codigo = novo; e.loteSaida = novo; }
+  // 1) as saidas do GerBov
+  if (!Array.isArray(estado.saidasLotes)) estado.saidasLotes = [];
+  for (const cod of ORDEM) {
+    const d = dados[cod];
+    const lista = G[cod].map((c) => { const o = { chip: c, peso: d.peso != null ? d.peso : (pesoTablet[c] != null ? pesoTablet[c] : null) }; if (pesoTablet[c] != null) o.pesoTablet = pesoTablet[c]; return o; });
+    const ativos = G[cod].filter((c) => !animais[c].saida);
+    const antes = {};
+    for (const c of ativos) { const r = animais[c]; antes[c] = { codigo: r.codigo || "", comprador: r.comprador || "", responsavel: r.responsavel || "", obs: r.obs || "" }; }
+    // a mesma baixa de sempre (marca a saida, registra em "saidas" e a pesagem do dia, se tiver peso)
+    aplicarManejo(estado, { tipo: "saida", data: d.data, codigo: cod, motivo: d.motivo, comprador: d.comprador, animais: ativos.map((c) => (d.peso != null ? { chip: c, peso: d.peso } : { chip: c })) });
+    for (const c of ativos) { const r = estado.animais[c]; r.saidaLote = cod; r.antesSaida = antes[c]; }
+    // quem ja tinha saido pelo tablet: a saida passa a ser a do lote do GerBov (a pesagem do tablet continua no animal)
+    let trocados = 0;
+    for (const c of G[cod]) {
+      if (antes[c]) continue;
+      const r = estado.animais[c];
+      r.saidaLote = cod; r.codigo = cod; if (d.comprador) r.comprador = d.comprador;
+      trocados++;
+    }
+    for (const s of avulsas) if (doGerbov[String(s.chip)] === cod) { s.codigo = cod; if (d.comprador) s.comprador = d.comprador; }
+    estado.saidasLotes.push({ codigo: cod, data: d.data, motivo: d.motivo, qtd: lista.length, comprador: d.comprador, animais: lista, responsavel: "", obs: "", origem: "gerbov", ts: agora });
+    rel.gerbov[cod] = { animais: lista.length, deramSaidaAgora: ativos.length, trocaramDoTablet: trocados, comPesoDoTablet: lista.filter((a) => a.pesoTablet != null).length };
+  }
+  // 3) chips de teste: para o arquivo
+  if (!estado.arquivo || typeof estado.arquivo !== "object") estado.arquivo = {};
+  if (!estado.arquivo.animais || typeof estado.arquivo.animais !== "object") estado.arquivo.animais = {};
+  if (!Array.isArray(estado.arquivo.lotes)) estado.arquivo.lotes = [];
+  const comUltra = (c) => arr(estado.ultra && estado.ultra[c]).length > 0;
+  rel.teste = { arquivados: teste.length, daLista: 23, achadoPelaRegra: 1, comUltrassomGuardado: teste.filter(comUltra).length, o24TemUltrassom: comUltra(outro[0]) };
+  for (const c of teste) { estado.arquivo.animais[c] = Object.assign({}, estado.animais[c], { arquivadoEm: agora, arquivadoPor: "CHIP DE TESTE (ACERTO COM O GERBOV, 29/12/2026)" }); delete estado.animais[c]; }
+  // 4) os 2 animais que faltavam (entrada 265, ajuste de estoque, PERDEU CHIP)
+  for (const n of pedido.novos) {
+    const r = { entrada: l265.data, saida: "", peso: null, motivo: "AJUSTE DE ESTOQUE", sexo: n.sexo, raca: n.raca, codigo: "265", fornecedor: "", obs: "PERDEU CHIP", pesagens: [] };
+    if (n.nasc) r.nasc = n.nasc; else r.idade = "0 A 12 MESES";      // sem data de nascimento no pedido: fica a faixa que o GerBov mostra
+    estado.animais[n.chip] = r;
+    if (!l265.animais.some((a) => String(a.chip) === n.chip)) l265.animais.push({ chip: n.chip, peso: null });
+    rel.novos++;
+  }
+  l265.qtd = l265.animais.length;
+  rel.lotes["265"] = l265.qtd;
+  // 6) lotes vazios que so existem no Curral: para o arquivo
+  for (const [campo, cod] of vazios) {
+    const l = umLote(campo, cod);
+    estado.arquivo.lotes.push(Object.assign({}, l, { lista: campo, arquivadoEm: agora, arquivadoPor: "LOTE VAZIO QUE NÃO EXISTE NO GERBOV (ACERTO DE 29/12/2026)" }));
+    estado[campo] = estado[campo].filter((x) => x !== l);
+  }
+  rel.lotes.vaziosArquivados = vazios.length;
+  // 5) saida 72 vai para a lista de SAIDA; saida 106 e criada; lotes com a quantidade do GerBov
+  estado.entradasLotes = estado.entradasLotes.filter((x) => x !== l72);
+  estado.saidasLotes.push(l72);
+  estado.saidasLotes.push({ codigo: "106", data: "2026-02-03", motivo: "CONFINAMENTO", qtd: 1, comprador: "", animais: [], semChip: [0], responsavel: "", obs: "GERBOV: 1 ANIMAL — FALTA O NÚMERO DO CHIP", origem: "gerbov", ts: agora });
+  for (const [campo, cod, n] of semChipGerbov) { const l = umLote(campo, cod); l.semChip = Array.from({ length: n }, () => 0); l.qtd = n; l.obs = "GERBOV: " + n + (n === 1 ? " ANIMAL" : " ANIMAIS") + " — FALTA O NÚMERO DO CHIP"; rel.lotes[cod] = n; }
+  rel.lotes["72"] = "passou para a lista de saída"; rel.lotes["106"] = 1;
+  // ---------------- conferencia do resultado (se nao fechar, quem chamou nao grava) ----------------
+  const depois = Object.keys(estado.animais);
+  const ativosFim = depois.filter((c) => !estado.animais[c].saida);
+  if (depois.length !== 2474 - 24 + 2 || ativosFim.length !== 2236) return falha("o total no fim", { animais: depois.length, ativos: ativosFim.length });
+  for (const cod of ORDEM) if (G[cod].some((c) => String(estado.animais[c].saidaLote) !== cod || estado.animais[c].saida !== dados[cod].data || String(estado.animais[c].codigo) !== cod)) return falha("saída do lote " + cod + " no fim");
+  if (arr(estado.saidas).filter((s) => s && ORDEM.includes(String(s.codigo)) && doGerbov[String(s.chip)] === String(s.codigo)).length !== 216) return falha("registro de saída no fim");
+  if (JSON.stringify([estado.iatf || {}, estado.ultra || {}]) !== iatfAntes) return falha("o IATF mudou");
+  // nenhuma pesagem a menos: as de antes continuam e entram as do peso de venda do GerBov (so nos animais que sairam agora)
+  const pesagensFim = depois.reduce((s, c) => s + arr(estado.animais[c].pesagens).length, 0);
+  if (pesagensFim !== pesagensAntes + pesagensNovas) return falha("pesagens no fim", { antes: pesagensAntes, depois: pesagensFim });
+  if (Object.keys(pesoTablet).some((c) => !arr(estado.animais[c].pesagens).some((x) => x && x.d === "2026-12-28" && Number(x.p) === Number(pesoTablet[c])))) return falha("peso do tablet fora da pesagem do animal");
+  const ts = ["T02", "T03", "T04", "T05"].map((t) => umLote("saidasLotes", t));
+  if (ts.some((l) => !l) || ts.reduce((s, l) => s + l.semChip.length, 0) !== semChipAntes || ts.reduce((s, l) => s + l.semChip.reduce((x, p) => x + (Number(p) || 0), 0), 0) !== pesoSemChipAntes) return falha("pesos dos animais sem chip do tablet");
+  for (const campo of ["entradasLotes", "saidasLotes", "nascimentosLotes"]) { const cs = arr(estado[campo]).map((l) => String(l.codigo)); if (new Set(cs).size !== cs.length) return falha("código repetido em " + campo); if (arr(estado[campo]).some((l) => (Number(l.qtd) || 0) !== arr(l.animais).length + arr(l.semChip).length)) return falha("quantidade diferente da lista em " + campo); }
+  const cont = (campo) => arr(estado[campo]).length, soma = (campo) => arr(estado[campo]).reduce((s, l) => s + (Number(l.qtd) || 0), 0);
+  const ehT = (l) => /^T\d+$/.test(String(l.codigo));
+  const meses = (nasc) => { const p = String(nasc || "").split("-"); if (p.length !== 3) return null; let m = (2026 - Number(p[0])) * 12 + (12 - Number(p[1])); if (29 < Number(p[2])) m--; return isNaN(m) ? null : Math.max(0, m); };
+  const faixas = {};
+  for (const c of ativosFim) { const a = estado.animais[c]; const s = a.sexo === "MACHO" ? "machos" : (a.sexo === "FÊMEA" ? "femeas" : "semSexo"); const m = meses(a.nasc); const f = m == null ? "semNascimento" : (m <= 12 ? "0a12" : (m <= 24 ? "13a24" : (m <= 36 ? "25a36" : "mais36"))); if (!faixas[s]) faixas[s] = { total: 0 }; faixas[s].total++; faixas[s][f] = (faixas[s][f] || 0) + 1; }
+  rel.fim = { animais: depois.length, ativos: ativosFim.length, comSaida: depois.length - ativosFim.length, ativosPorSexoEIdade: faixas,
+    entradas: { lotes: cont("entradasLotes"), animais: soma("entradasLotes") }, nascimentos: { lotes: cont("nascimentosLotes"), animais: soma("nascimentosLotes") },
+    saidas: { lotes: cont("saidasLotes"), animais: soma("saidasLotes"), lotesT: arr(estado.saidasLotes).filter(ehT).length, animaisNosLotesT: arr(estado.saidasLotes).filter(ehT).reduce((s, l) => s + (Number(l.qtd) || 0), 0) },
+    pesagens: { antes: pesagensAntes, depois: pesagensFim }, arquivo: { animais: Object.keys(estado.arquivo.animais).length, lotes: estado.arquivo.lotes.length } };
+  estado[GERBOV_FEITO] = { em: agora };
+  return { ok: true, relatorio: rel };
 }
 
 export default {
@@ -1177,7 +1369,7 @@ export default {
       return json({ erro: "fonte inválida" }, 400);
     }
 
-    // ACERTO CURRAL x GERBOV (pedido de 29/12/2026) — rotina temporaria: confere (so leitura, so contagens na resposta).
+    // ACERTO CURRAL x GERBOV (pedido de 29/12/2026) — rotina temporaria: confere (so leitura), simula e aplica. So contagens na resposta.
     if (request.method === "POST" && url.pathname === "/curral/acerto-gerbov") {
       if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
       const texto = await request.text();
@@ -1187,6 +1379,24 @@ export default {
       const estado = await carregar(env, fazenda);
       const modo = url.searchParams.get("modo") || "conferir";
       if (modo === "conferir") return json(gerbovConfere(estado, pedido));
+      // "simular" faz tudo numa copia e NAO grava; "aplicar" guarda antes uma copia inteira do estado (90 dias) e so entao grava.
+      if (modo === "simular" || modo === "aplicar") {
+        const bruto = await env.SYNC.get("estado:" + fazenda);
+        if (!bruto) return json({ erro: "sem dados" }, 404);
+        const est = JSON.parse(bruto);
+        if (!est.iatf) est.iatf = {};
+        if (!Array.isArray(est.log)) est.log = [];
+        if (!Array.isArray(est.saidas)) est.saidas = [];
+        const agora = new Date().toISOString();
+        const r = gerbovAplica(est, pedido, agora);
+        if (!r.ok) return json(Object.assign({ modo, gravou: false }, r), 409);
+        if (r.jaFeito || modo === "simular") return json(Object.assign({ modo, gravou: false }, r));
+        const copia = "copia:" + fazenda + ":antes-acerto-gerbov:" + agora;
+        await env.SYNC.put(copia, bruto, { expirationTtl: 90 * 24 * 3600 });
+        if ((await env.SYNC.get(copia)) !== bruto) return json({ erro: "a cópia de segurança não conferiu; nada foi mudado" }, 500);
+        await salvar(env, fazenda, est);
+        return json(Object.assign({ modo, gravou: true, copia: { guardada: true, tamanho: bruto.length, dias: 90 } }, r));
+      }
       return json({ erro: "modo inválido" }, 400);
     }
 

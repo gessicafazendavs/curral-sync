@@ -9,7 +9,7 @@ on:
         description: "pedido em JSON (nao aparece no registro)"
         required: true
       modo:
-        description: "conferir (so leitura) ou aplicar"
+        description: "conferir (so leitura), simular (nao grava) ou aplicar (guarda copia antes)"
         required: true
         default: "conferir"
 jobs:
