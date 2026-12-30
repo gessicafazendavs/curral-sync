@@ -27,6 +27,14 @@ jobs:
             const sl = d.saidasLotes || [];
             console.log("ANIMAIS no cadastro:", an.length, "| ATIVOS:", at.length, "| machos:", at.filter((a) => a.sexo === "MACHO").length, "| femeas:", at.filter((a) => a.sexo === "FÊMEA").length, "| ativos sem data de nascimento:", at.filter((a) => !a.nasc).length);
             console.log("LOTES: entrada", (d.entradasLotes || []).length, "| nascimento", (d.nascimentosLotes || []).length, "| saida", sl.length, "| saida com letra T:", sl.filter((l) => /^T\d+$/.test(cod(l))).map(cod).sort().join(" ") || "-", "| maior numero de lote:", Math.max(0, ...["entradasLotes", "saidasLotes", "nascimentosLotes"].flatMap((k) => (d[k] || []).map((l) => (/^\d+$/.test(cod(l)) ? Number(cod(l)) : 0)))));
+            const porMes = (lista) => { const o = {}; for (const l of lista || []) { const m = String(l.data || "").slice(0, 7); o[m] = (o[m] || 0) + (Number(l.qtd) || 0); } return Object.keys(o).sort().map((m) => m + ":" + o[m]).join(" "); };
+            console.log("ENTRADAS por mes (animais):", porMes(d.entradasLotes));
+            console.log("NASCIMENTOS por mes:", porMes(d.nascimentosLotes));
+            console.log("SAIDAS por mes:", porMes(sl));
+            const entre = (lista, a, b) => (lista || []).filter((l) => String(l.data) >= a && String(l.data) <= b).reduce((s2, l) => s2 + (Number(l.qtd) || 0), 0);
+            console.log("SAIDAS de 18/11 a 11/12/2026:", entre(sl, "2026-11-18", "2026-12-11"), "| de 01/06 a 17/11/2026:", entre(sl, "2026-06-01", "2026-11-17"), "| ENTRADAS+NASCIMENTOS de 01/06 a 17/11/2026:", entre(d.entradasLotes, "2026-06-01", "2026-11-17") + entre(d.nascimentosLotes, "2026-06-01", "2026-11-17"));
+            const motivos = (lista) => { const o = {}; for (const l of lista || []) { const k = String(l.motivo || "(vazio)").toUpperCase(); o[k] = (o[k] || 0) + (Number(l.qtd) || 0); } return JSON.stringify(o); };
+            console.log("ENTRADAS por motivo:", motivos(d.entradasLotes), "| SAIDAS por motivo:", motivos(sl));
           } else console.log("dados: nao deu para ler");
           const g0 = le("g0.json");
           console.log("meses com pesagem (animais):", g0 && g0.meses ? g0.meses.map((m) => m.mes + ":" + m.animais).join(" ") : "?");
