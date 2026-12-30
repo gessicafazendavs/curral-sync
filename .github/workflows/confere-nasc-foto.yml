@@ -25,6 +25,12 @@ jobs:
             console.log("envio do aplicativo SEM a chave: resposta " + semChave.status + " (401 = recusado, como tem que ser)");
             const semFoto = await fetch(B + "/curral/nasc-foto-imagem?fazenda=VS&id=nao-existe&qual=chip");
             console.log("foto que nao existe: resposta " + semFoto.status + " (404 = certo)");
+            for (const q of ["?fazenda=VS&id=nao-existe&qual=chip", "?fazenda=VS&id=abc-0&qual=mae", "?id=abc-0", "?fazenda=VS&id=&qual=chip", ""]) {
+              const x = await fetch(B + "/curral/nasc-foto-imagem" + q); let t = ""; try { t = (await x.text()).slice(0, 80).replace(/\d{6,}/g, "(numero)"); } catch {}
+              console.log("  foto, pedido [" + q + "]: resposta " + x.status + " | " + (x.headers.get("content-type") || "") + " | " + t);
+            }
+            const hc = await fetch(B + "/curral/chip-historico?fazenda=VS&chip=00000000");
+            console.log("  historico de chip que nao existe: resposta " + hc.status);
             const lancar = await fetch(B + "/curral/nasc-foto-lancar?fazenda=VS", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "nao-existe", chip: "000000000000000", usuario: "CONFERENCIA" }) });
             console.log("dar entrada num nascimento que nao existe: resposta " + lancar.status + " (404 = certo, nada muda)");
             const d2 = await (await fetch(B + "/curral/dados?fazenda=VS")).json();
