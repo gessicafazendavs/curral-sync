@@ -46,6 +46,7 @@ header{background:var(--green);color:#fff;padding:14px 18px;font-weight:700;lett
 .filtros{display:flex;flex-wrap:wrap;gap:6px;align-items:end;margin:8px 0}
 .filtros label{display:grid;font-size:12px;gap:2px}
 .filtros input{padding:6px;border:1px solid var(--line);border-radius:6px}
+#edChip::placeholder{font-size:12px;letter-spacing:0;font-weight:600}
 table{width:100%;border-collapse:collapse;background:#fff;font-size:14px;border:1px solid var(--line)}
 th,td{padding:9px 11px;border-top:1px solid var(--line);text-align:left}th{background:var(--pale);color:var(--green)}
 .iatf th,.iatf td{padding:5px 7px;white-space:nowrap}
@@ -112,13 +113,31 @@ function salvarCadastro(){var nome=(document.getElementById("cadNome").value||""
 function relatorioLog(tipo){var ev=filtroCodigo(logDe(tipo));ev.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});var fe=(window.__loteEdit&&window.__loteEdit.fonte===tipo)?formEditLote():"";return fe+filtrosBar()+cardsMini([["Lançamentos",ev.length]])+tabela(["Código","Data","Motivo","Responsável","Qtde","Peso total","Ações"],ev.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.motivo||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0),acoesLote(tipo,e.ts)];}));}
 function acoesLote(fonte,key){var k=fonte+"|"+key;return '<span style="white-space:nowrap"><button data-lote-edit="'+esc(k)+'" style="padding:3px 8px;margin-right:4px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer">Editar</button><button data-lote-del="'+esc(k)+'" style="padding:3px 8px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer">Excluir</button><button data-lote-rel="'+esc(k)+'" title="BAIXAR O RELATÓRIO DESTE LOTE EM EXCEL" style="padding:3px 8px;margin-left:4px;border:0;border-radius:6px;background:var(--green);color:#fff;cursor:pointer;font-weight:700">EXCEL</button></span>';}
 function acharLote(fonte,key){if(fonte==="entrada")return (D.entradasLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];if(fonte==="saida")return (D.saidasLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];if(fonte==="nascimento")return (D.nascimentosLotes||[]).filter(function(l){return String(l.codigo)===key;})[0];return (D.log||[]).filter(function(e){return e.tipo===fonte&&e.ts===key;})[0];}
-function editarLote(fonte,key){var r=acharLote(fonte,key);if(!r){alert("Lote não encontrado.");return;}window.__loteEdit={fonte:fonte,key:key,rec:r,animais:null,comprador:r.comprador||"",motivo:r.motivo||""};if(fonte==="pesagem"||fonte==="contagem"||fonte==="contagemsimples"||fonte==="manejo"){render();window.scrollTo(0,0);return;}var qs=location.search||"?fazenda=VS";fetch("/curral/lote-animais"+qs+"&fonte="+encodeURIComponent(fonte)+"&codigo="+encodeURIComponent(key)).then(function(x){return x.json();}).then(function(j){window.__loteEdit.animais=(j&&j.animais)||[];window.__loteEdit.semChip=(j&&j.semChip)||[];if(j&&j.comprador!=null)window.__loteEdit.comprador=j.comprador;if(j&&j.motivo!=null)window.__loteEdit.motivo=j.motivo;render();window.scrollTo(0,0);}).catch(function(){window.__loteEdit.animais=[];render();window.scrollTo(0,0);});}
+function editarLote(fonte,key){var r=acharLote(fonte,key);if(!r){alert("Lote não encontrado.");return;}window.__loteEdit={fonte:fonte,key:key,rec:r,animais:null,comprador:r.comprador||"",motivo:r.motivo||""};var fe0=document.getElementById("edFeito");if(fe0)fe0.style.display="none";if(fonte==="pesagem"||fonte==="contagem"||fonte==="contagemsimples"||fonte==="manejo"){render();window.scrollTo(0,0);return;}var qs=location.search||"?fazenda=VS";fetch("/curral/lote-animais"+qs+"&fonte="+encodeURIComponent(fonte)+"&codigo="+encodeURIComponent(key)).then(function(x){return x.json();}).then(function(j){window.__loteEdit.animais=(j&&j.animais)||[];window.__loteEdit.semChip=(j&&j.semChip)||[];if(!j||!j.ok)window.__loteEdit.falhaLista=true;window.__loteEdit.historico=(j&&Array.isArray(j.historico))?j.historico:[];window.__loteEdit.orig={};window.__loteEdit.animais.forEach(function(a){if(a&&a.chip)window.__loteEdit.orig[a.chip]=a.peso;});if(j&&j.comprador!=null)window.__loteEdit.comprador=j.comprador;if(j&&j.motivo!=null)window.__loteEdit.motivo=j.motivo;render();window.scrollTo(0,0);}).catch(function(){window.__loteEdit.animais=[];window.__loteEdit.falhaLista=true;render();window.scrollTo(0,0);});}
 function cancelarLote(){window.__loteEdit=null;render();}
 function sincPesos(){var e=window.__loteEdit;if(!e)return;if(e.animais)for(var i=0;i<e.animais.length;i++){var el=document.getElementById("pz_"+i);if(el){var v=(el.value||"").trim();e.animais[i].peso=(v===""?null:(parseFloat(v.replace(",","."))||0));}}var cp=document.getElementById("edComprador");if(cp)e.comprador=cp.value;var m=document.getElementById("edMotivo");if(m)e.motivo=m.value;}
 function excluirChip(i){var e=window.__loteEdit;if(!e||!e.animais)return;sincPesos();e.animais.splice(i,1);render();}
 function excluirLote(fonte,key){var r=acharLote(fonte,key);var nome=r?(" (código "+(r.codigo||"")+", "+dt(r.data)+")"):"";if(!confirm("EXCLUIR este lote"+nome+"? NÃO tem como desfazer."))return;fetch("/curral/lote-apagar"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fonte:fonte,key:key})}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){if(window.__loteEdit&&window.__loteEdit.key===key)window.__loteEdit=null;carregar();}else alert("Falha ao excluir.");}).catch(function(){alert("Falha ao excluir.");});}
-function formEditLote(){var e=window.__loteEdit;if(!e)return "";var r=e.rec;var isLog=(e.fonte==="pesagem"||e.fonte==="contagem"||e.fonte==="contagemsimples");var semChips=(isLog||e.fonte==="manejo");var h='<div style="background:#fff;border:2px solid var(--green);border-radius:10px;padding:12px;margin:8px 0;display:grid;gap:8px;max-width:640px"><strong>EDITAR LOTE — CÓDIGO '+esc(r.codigo||"")+'</strong>';h+='<label style="display:grid;font-size:12px;gap:2px">Data (dd/mm/aaaa)<input id="edData" value="'+esc(dt(r.data))+'" style="padding:8px"></label>';if(!semChips&&e.fonte!=="nascimento")h+='<label style="display:grid;font-size:12px;gap:2px">Motivo<input id="edMotivo" value="'+esc(e.motivo||"")+'" style="padding:8px"></label>';if(e.fonte==="entrada"||e.fonte==="saida")h+='<label style="display:grid;font-size:12px;gap:2px">'+(e.fonte==="saida"?"Comprador (cliente)":"Fornecedor")+'<input id="edComprador" value="'+esc(e.comprador||"")+'" style="padding:8px"></label>';if(semChips){h+='<label style="display:grid;font-size:12px;gap:2px">Quantidade<input id="edQtd" type="number" value="'+esc(isLog?(r.n||0):(r.qtd||0))+'" style="padding:8px"></label>';}else{var an=e.animais;if(an==null){h+='<div class="empty">Carregando chips…</div>';}else{h+='<div style="font-size:12px;color:var(--muted)">CHIPS DO LOTE ('+an.length+') — edite o peso ou exclua um por um</div><div style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px"><table style="margin:0"><tr><th>#</th><th>Chip</th><th>Peso (kg)</th><th>Ação</th></tr>';for(var i=0;i<an.length;i++){var _pz=an[i].peso;if(_pz==null||_pz===""){var _am=(D.animais||{})[an[i].chip];if(_am&&_am.peso!=null&&_am.peso!=="")_pz=_am.peso;}h+='<tr><td>'+(i+1)+'</td><td>'+esc(an[i].chip)+'</td><td><input id="pz_'+i+'" type="number" step="0.001" value="'+esc(_pz==null?"":_pz)+'" style="width:96px;padding:4px"></td><td><button data-chip-del="'+i+'" style="background:var(--red);color:#fff;border:0;border-radius:6px;padding:3px 8px;cursor:pointer">Excluir</button></td></tr>';}h+='</table></div>';if(e.semChip&&e.semChip.length){var _ps=0;for(var _q=0;_q<e.semChip.length;_q++){var _pv=Number(e.semChip[_q]);if(!isNaN(_pv))_ps+=_pv;}h+='<div style="font-size:13px;font-weight:700;color:var(--green);border:1px solid var(--line);border-radius:8px;padding:8px">ANIMAIS SEM CHIP: '+e.semChip.length+' — PESO '+slKg(_ps)+' (CONTINUAM NO LOTE)</div>';}}}h+='<div><button onclick="salvarLote()" style="padding:9px 14px;background:var(--green);color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer">Salvar</button> <button onclick="cancelarLote()" style="padding:9px 14px;cursor:pointer">Cancelar</button> <span id="edMsg"></span></div></div>';return h;}
-function salvarLote(){var e=window.__loteEdit;if(!e)return;var dataBR=(document.getElementById("edData").value||"").trim();var pp=dataBR.split("/");var dataYmd=(pp.length===3)?(pp[2]+"-"+("0"+pp[1]).slice(-2)+"-"+("0"+pp[0]).slice(-2)):dataBR;var campos={data:dataYmd};var m=document.getElementById("edMotivo");if(m)campos.motivo=m.value;var cp=document.getElementById("edComprador");if(cp)campos.comprador=cp.value;if(e.fonte==="pesagem"||e.fonte==="contagem"||e.fonte==="contagemsimples"||e.fonte==="manejo"){campos.qtd=parseInt(document.getElementById("edQtd").value||"0",10);}else{sincPesos();campos.animais=e.animais||[];}var msg=document.getElementById("edMsg");if(msg)msg.textContent="Salvando...";fetch("/curral/lote-salvar"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fonte:e.fonte,key:e.key,campos:campos})}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){window.__loteEdit=null;carregar();}else{if(msg)msg.textContent="Falha ao salvar.";}}).catch(function(){if(msg)msg.textContent="Falha ao salvar.";});}
+function formEditLote(){var e=window.__loteEdit;if(!e)return "";var r=e.rec;var isLog=(e.fonte==="pesagem"||e.fonte==="contagem"||e.fonte==="contagemsimples");var semChips=(isLog||e.fonte==="manejo");var h='<div style="background:#fff;border:2px solid var(--green);border-radius:10px;padding:12px;margin:8px 0;display:grid;gap:8px;max-width:640px"><strong>EDITAR LOTE — CÓDIGO '+esc(r.codigo||"")+'</strong>';h+='<label style="display:grid;font-size:12px;gap:2px">Data (dd/mm/aaaa)<input id="edData" value="'+esc(e.dataTxt!=null?e.dataTxt:dt(r.data))+'" oninput="edCampo()" style="padding:8px"></label>';if(!semChips&&e.fonte!=="nascimento")h+='<label style="display:grid;font-size:12px;gap:2px">Motivo<input id="edMotivo" value="'+esc(e.motivo||"")+'" oninput="edCampo()" style="padding:8px"></label>';if(e.fonte==="entrada"||e.fonte==="saida")h+='<label style="display:grid;font-size:12px;gap:2px">'+(e.fonte==="saida"?"Comprador (cliente)":"Fornecedor")+'<input id="edComprador" value="'+esc(e.comprador||"")+'" oninput="edCampo()" style="padding:8px"></label>';if(semChips){h+='<label style="display:grid;font-size:12px;gap:2px">Quantidade<input id="edQtd" type="number" value="'+esc(isLog?(r.n||0):(r.qtd||0))+'" style="padding:8px"></label>';}else{var an=e.animais;if(an==null){h+='<div class="empty">Carregando chips…</div>';}else{h+=edChipsBloco(e,an);if(e.semChip&&e.semChip.length){var _ps=0;for(var _q=0;_q<e.semChip.length;_q++){var _pv=Number(e.semChip[_q]);if(!isNaN(_pv))_ps+=_pv;}h+='<div style="font-size:13px;font-weight:700;color:var(--green);border:1px solid var(--line);border-radius:8px;padding:8px">ANIMAIS SEM CHIP: '+e.semChip.length+' — PESO '+slKg(_ps)+' (CONTINUAM NO LOTE)</div>';}}}if(e.fonte==="saida"&&e.animais)h+=edHistorico(e);h+='<div><button onclick="salvarLote()" style="padding:9px 14px;background:var(--green);color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer">Salvar</button> <button onclick="cancelarLote()" style="padding:9px 14px;cursor:pointer">Cancelar</button> <span id="edMsg"></span></div></div>';return h;}
+function salvarLote(){var e=window.__loteEdit;if(!e||e.salvando)return;if(e.falhaLista){var m0=document.getElementById("edMsg");if(m0)m0.textContent="NÃO CARREGOU OS CHIPS DESTE LOTE. CLIQUE EM CANCELAR E EM EDITAR DE NOVO.";return;}if(e.fonte==="saida"&&e.animais){edCampo();if(sdDig(e.addChip||"")){sincPesos();edAviso("erro",["VOCÊ DIGITOU UM CHIP E NÃO CLICOU EM ADICIONAR","CLIQUE EM ADICIONAR OU APAGUE O NÚMERO ANTES DE SALVAR"],"edChip");return;}}var dataBR=(document.getElementById("edData").value||"").trim();var pp=dataBR.split("/");var dataYmd=(pp.length===3)?(pp[2]+"-"+("0"+pp[1]).slice(-2)+"-"+("0"+pp[0]).slice(-2)):dataBR;var campos={data:dataYmd};var m=document.getElementById("edMotivo");if(m)campos.motivo=m.value;var cp=document.getElementById("edComprador");if(cp)campos.comprador=cp.value;if(e.fonte==="pesagem"||e.fonte==="contagem"||e.fonte==="contagemsimples"||e.fonte==="manejo"){campos.qtd=parseInt(document.getElementById("edQtd").value||"0",10);}else{sincPesos();campos.animais=e.animais||[];}var msg=document.getElementById("edMsg");if(msg)msg.textContent="Salvando...";e.salvando=true;fetch("/curral/lote-salvar"+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fonte:e.fonte,key:e.key,campos:campos,usuario:edQuem()})}).then(function(r){return r.json();}).then(function(j){e.salvando=false;if(j&&j.ok){if(window.__loteEdit===e)window.__loteEdit=null;if(j.adicionados)edFeito("LOTE "+((e.rec&&e.rec.codigo)||"")+" SALVO ✓ — "+sdPl(j.adicionados,"CHIP ADICIONADO","CHIPS ADICIONADOS"));carregar();}else if(j&&j.erro&&e.fonte==="saida"&&e.animais&&window.__loteEdit===e){edAviso("erro",[String(j.erro).toUpperCase()].concat(Array.isArray(j.detalhes)?j.detalhes.slice(0,12):[]).concat(["NADA FOI GRAVADO"]),null);var m2=document.getElementById("edMsg");if(m2)m2.textContent="NÃO SALVOU.";}else{var m3=document.getElementById("edMsg");if(m3)m3.textContent="Falha ao salvar.";}}).catch(function(){e.salvando=false;var m4=document.getElementById("edMsg");if(m4)m4.textContent="Falha ao salvar.";});}
+/* ===== EDITAR LOTE DE SAÍDA: ADICIONAR CHIP NUM LOTE QUE JÁ EXISTE (pedido de 30/12/2026) =====
+   Na tela EDITAR LOTE da aba SAÍDA ficam os campos NÚMERO DO CHIP e PESO KG e o botão ADICIONAR, iguais aos do DAR SAÍDA (digitar o chip e
+   teclar Enter). O chip adicionado aparece em cima da lista, marcado NOVO, e só é gravado quando clicar em SALVAR (o CANCELAR não muda nada).
+   No SALVAR o servidor confere de novo e o animal sai com a data, o motivo e o cliente do lote, igual aos outros chips dele. Não entra chip
+   que não existe no Curral, que já deu saída ou que já está em outra saída. O lote guarda quem adicionou e quando (HISTÓRICO DO LOTE).
+   O que se digita na tela (data, pesos, chip) fica guardado enquanto a tela se atualiza sozinha. */
+function edQuemPadrao(){return window.__edQuemNome!=null?window.__edQuemNome:sdRespGuardado();}
+function edQuem(){var e=window.__loteEdit;return SD_USUARIO||String((e&&e.addQuem!=null?e.addQuem:edQuemPadrao())||"").trim().toUpperCase().slice(0,60);}
+function edCampo(){var e=window.__loteEdit;if(!e)return;var d=document.getElementById("edData"),c=document.getElementById("edChip"),p=document.getElementById("edPeso"),q=document.getElementById("edQuem");if(d)e.dataTxt=d.value;if(c)e.addChip=c.value;if(p)e.addPeso=p.value;if(q){e.addQuem=q.value;window.__edQuemNome=q.value;}var cp=document.getElementById("edComprador");if(cp)e.comprador=cp.value;var mo=document.getElementById("edMotivo");if(mo)e.motivo=mo.value;}
+function edTecla(ev){if(ev&&ev.key==="Enter"){ev.preventDefault();edAdicionar();}}
+function edPesoLinha(i,v){var e=window.__loteEdit;if(!e||!e.animais||!e.animais[i])return;v=String(v==null?"":v).trim();e.animais[i].peso=(v===""?null:(parseFloat(v.replace(",","."))||0));}
+function edAviso(tipo,linhas,foco){var e=window.__loteEdit;if(!e)return;e.addMsg={tipo:tipo,linhas:linhas};var fe=document.getElementById("edFeito");if(fe)fe.style.display="none";render();var el=foco?document.getElementById(foco):null;if(el){el.focus();if(tipo==="erro"&&el.select)el.select();}}
+function edFeito(t){var m=document.getElementById("edFeito");if(!m){m=document.createElement("div");m.id="edFeito";m.setAttribute("style","position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9998;background:#2E7D32;color:#fff;border:2px solid #1B5E20;border-radius:10px;padding:10px 16px;font-weight:700;max-width:92%");document.body.appendChild(m);}m.textContent=t;m.style.display="block";clearTimeout(window.__edT);window.__edT=setTimeout(function(){m.style.display="none";},7000);}
+function edQuando(ts){var d=new Date(ts);if(isNaN(d.getTime()))return "";try{return d.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).replace(",","");}catch(e){return String(ts).slice(0,16).replace("T"," ");}}
+function edTestar(e,chip){if(e.animais.some(function(a){return a.chip===chip;}))return ["CHIP JÁ ESTÁ NESTE LOTE",chip];var r=Object.prototype.hasOwnProperty.call(D.animais||{},chip)?D.animais[chip]:null;if(!r)return ["CHIP NÃO EXISTE NO CURRAL","NÃO DÁ PARA ADICIONAR",chip];if(r.saida){if(String(r.saidaLote==null?"":r.saidaLote)===String((e.rec&&e.rec.codigo)==null?"":e.rec.codigo)&&String(r.saidaLote||"")!=="")return "VOLTA";return ["ESTE CHIP JÁ DEU SAÍDA","EM "+dt(r.saida)+(r.saidaLote?(" — LOTE "+r.saidaLote):""),"NÃO DÁ PARA ADICIONAR",chip];}return null;}
+function edAdicionar(){var e=window.__loteEdit;if(!e||e.fonte!=="saida"||!e.animais||e.salvando)return;sincPesos();edCampo();if(e.falhaLista){edAviso("erro",["NÃO CARREGOU OS CHIPS DESTE LOTE","CLIQUE EM CANCELAR E EM EDITAR DE NOVO"],null);return;}var chip=sdDig(e.addChip||"");if(!chip){edAviso("erro",["DIGITE O NÚMERO DO CHIP"],"edChip");return;}var p=sdNum(e.addPeso||"");if(!sdPesoOk(p)){edAviso("erro",["PESO INVÁLIDO","CORRIJA OU DEIXE EM BRANCO"],"edPeso");return;}var tem=e.animais.some(function(a){return a.chip===chip;});if(!tem&&e.orig&&Object.prototype.hasOwnProperty.call(e.orig,chip)){e.animais.push({chip:chip,peso:(p===null?e.orig[chip]:p)});e.addChip="";e.addPeso="";edAviso("ok",["ESTE CHIP JÁ ERA DO LOTE: VOLTOU PARA A LISTA",chip],"edChip");return;}var err=edTestar(e,chip);if(err&&err!=="VOLTA"){edAviso("erro",err,"edChip");return;}if(!edQuem()){edAviso("erro",["ESCREVA QUEM ESTÁ ADICIONANDO"],"edQuem");return;}e.animais.push({chip:chip,peso:p,novo:true});e.addChip="";e.addPeso="";var d=sdDetalhe(chip);edAviso("ok",[(err==="VOLTA"?"ESTE ANIMAL JÁ ESTÁ COM SAÍDA NESTE LOTE: VOLTA PARA A LISTA ✓":"CHIP ADICIONADO ✓")+" — SÓ GRAVA QUANDO CLICAR EM SALVAR",chip+(d?(" — "+d):"")],"edChip");}
+function edHistorico(e){var hs=(e&&Array.isArray(e.historico))?e.historico:[];if(!hs.length)return "";var h='<div id="edHist" style="font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:6px"><b>HISTÓRICO DO LOTE</b>';for(var i=hs.length-1;i>=0&&i>=hs.length-30;i--){var x=hs[i]||{};h+='<div>'+esc(edQuando(x.ts))+' — '+esc(x.quem||"")+' '+esc(x.acao||"")+' '+esc(x.chip||"")+((x.peso!=null&&x.peso!=="")?(' ('+esc(relKg(Number(x.peso)))+' KG)'):'')+'</div>';}return h+'</div>';}
+function edChipsBloco(e,an){var h="";if(e.fonte==="saida"){var lb="display:grid;font-size:12px;gap:2px;font-weight:600;color:var(--muted)";var inp="padding:8px;border:1px solid var(--line);border-radius:6px;font-size:15px;text-transform:uppercase;background:#fff;color:#192e27;min-width:0;height:44px";h+='<div id="edAdd" style="border:1px solid var(--green);border-radius:8px;padding:8px;display:grid;gap:8px;background:#f8fbf6"><div style="font-size:12px;font-weight:700;color:var(--green)">ADICIONAR CHIP NESTE LOTE (SÓ GRAVA QUANDO CLICAR EM SALVAR)</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">';h+='<label style="'+lb+';flex:2 1 250px">NÚMERO DO CHIP<input id="edChip" inputmode="numeric" autocomplete="off" placeholder="DIGITE O CHIP E TECLE ENTER" value="'+esc(e.addChip||"")+'" oninput="edCampo()" onkeydown="edTecla(event)" style="'+inp+';font-size:18px;font-weight:700;letter-spacing:1px"></label>';h+='<label style="'+lb+';flex:0 1 130px">PESO KG (OPCIONAL)<input id="edPeso" inputmode="decimal" autocomplete="off" value="'+esc(e.addPeso||"")+'" oninput="edCampo()" onkeydown="edTecla(event)" style="'+inp+';font-size:18px"></label>';if(!SD_USUARIO)h+='<label style="'+lb+';flex:1 1 160px">QUEM ESTÁ ADICIONANDO<input id="edQuem" maxlength="60" autocomplete="off" value="'+esc(e.addQuem!=null?e.addQuem:edQuemPadrao())+'" oninput="edCampo()" onkeydown="edTecla(event)" style="'+inp+'"></label>';h+='<button onclick="edAdicionar()" style="padding:10px 16px;background:var(--green);color:#fff;border:0;border-radius:8px;font-weight:700;font-size:15px;cursor:pointer">ADICIONAR</button></div>';if(e.addMsg&&e.addMsg.linhas&&e.addMsg.linhas.length){var er=(e.addMsg.tipo==="erro");var mh="";for(var m=0;m<e.addMsg.linhas.length;m++)mh+=(m?"<br>":"")+((m===0&&er)?"⚠ ":"")+esc(e.addMsg.linhas[m]);h+='<div id="edAddMsg" style="border-radius:10px;padding:10px 12px;font-weight:700;text-align:center;'+(er?'background:#fbeeec;color:var(--red);font-size:17px;border:2px solid var(--red)':'background:#eef6ee;color:var(--green);font-size:15px;border:2px solid var(--green)')+'">'+mh+'</div>';}h+='</div>';}var novos=0;for(var k=0;k<an.length;k++)if(an[k].novo)novos++;h+='<div style="font-size:12px;color:var(--muted)">CHIPS DO LOTE ('+an.length+')'+(novos?(' — <b id="edNovos" style="color:var(--green)">'+novos+(novos===1?' NOVO':' NOVOS')+', SÓ GRAVA NO SALVAR</b>'):'')+' — edite o peso ou exclua um por um</div><div style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px"><table style="margin:0"><tr><th>#</th><th>Chip</th><th>Peso (kg)</th><th>Ação</th></tr>';function linha(i){var a=an[i];var _pz=a.peso;if(!a.novo&&(_pz==null||_pz==="")){var _am=(D.animais||{})[a.chip];if(_am&&_am.peso!=null&&_am.peso!=="")_pz=_am.peso;}var det=a.novo?sdDetalhe(a.chip):"";return '<tr'+(a.novo?' data-novo="1" style="background:#eef6ee"':'')+'><td>'+(a.novo?'<b style="color:var(--green)">NOVO</b>':(i+1))+'</td><td>'+esc(a.chip)+(det?('<div style="font-size:11px;color:var(--muted)">'+esc(det)+'</div>'):'')+'</td><td><input id="pz_'+i+'" type="number" step="0.001" value="'+esc(_pz==null?"":_pz)+'" oninput="edPesoLinha('+i+',this.value)" style="width:96px;padding:4px"></td><td><button data-chip-del="'+i+'" style="background:var(--red);color:#fff;border:0;border-radius:6px;padding:3px 8px;cursor:pointer">'+(a.novo?'Tirar':'Excluir')+'</button></td></tr>';}for(var i=an.length-1;i>=0;i--)if(an[i].novo)h+=linha(i);for(var j=0;j<an.length;j++)if(!an[j].novo)h+=linha(j);return h+'</table></div>';}
 function _brToYmd(v){v=(v||"").trim();var p=v.split("/");return (p.length===3)?(p[2]+"-"+("0"+p[1]).slice(-2)+"-"+("0"+p[0]).slice(-2)):v;}
 function _addDias(ymd,n){if(!ymd)return "";var p=String(ymd).split("-");if(p.length!==3)return "";var d=new Date(Date.UTC(+p[0],+p[1]-1,+p[2]));if(isNaN(d.getTime()))return "";d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
 function celIatf(feito,previsto){if(feito)return '<span style="color:var(--green);font-weight:700">'+dt(feito)+'</span>';if(previsto)return '<span style="color:var(--red);font-weight:700">'+dt(previsto)+'</span>';return '<span style="color:var(--red)">—</span>';}
@@ -702,6 +721,82 @@ function aplicarClienteNosAnimaisDoLote(estado, l) {
   }
 }
 
+// ===== ADICIONAR CHIP NUM LOTE DE SAIDA QUE JA EXISTE (pedido de 30/12/2026) =====
+// Na tela EDITAR LOTE da aba SAIDA da pra por um chip a mais num lote ja lancado. O chip so entra se for de animal ATIVO (a mesma regra
+// do DAR SAIDA) e o animal sai com a data, o motivo e o cliente do lote, igual aos outros chips dele. O mesmo animal nunca fica em duas
+// saidas. Confere TUDO antes de mudar: se um chip for recusado, nada e gravado. O lote guarda quem adicionou e quando (historico).
+
+// A saida que esta em LISTA DE LOTE e ainda vale para o animal que esta HOJE com o chip (ativo no cadastro): a ultima saida listada, sem
+// entrada depois dela. Chip reaproveitado nao e erro: se o animal de agora entrou (ou nasceu) depois dessa saida, ela e do animal anterior.
+function saidaListadaDoAnimalAtivo(estado, chip) {
+  const info = animaisDosChips(estado, chip).get(chip);
+  if (!info || !info.atual || info.atual.entrada) return null;      // tem entrada depois da ultima saida (ou nunca saiu): nada a barrar
+  const fechados = info.animais.filter((x) => x !== info.atual && x.saida);
+  if (!fechados.length) return null;
+  const ult = fechados[fechados.length - 1];
+  // a entrada do animal de agora, pelo cadastro: a data do lote de entrada dele (codigo) ou a data de nascimento
+  const r = (estado.animais && estado.animais[chip]) || {};
+  const cod = String(r.codigo == null ? "" : r.codigo);
+  let entrada = "";
+  if (cod) for (const campo of ["entradasLotes", "nascimentosLotes"]) {
+    for (const l of (Array.isArray(estado[campo]) ? estado[campo] : [])) if (l && String(l.codigo) === cod && dataValida(l.data) && l.data > entrada) entrada = l.data;
+  }
+  if (dataValida(r.nasc) && r.nasc > entrada) entrada = r.nasc;
+  if (entrada > ult.saida) return null;
+  // pesagem do animal de agora DEPOIS dessa saida: ele continuou na fazenda, entao quem saiu foi o animal anterior do chip
+  if ((Array.isArray(info.atual.pesagens) ? info.atual.pesagens : []).some((p) => p && p.d > ult.saida)) return null;
+  return { lote: ult.loteSaida || "", data: ult.saida };
+}
+// Um chip pode entrar num lote de SAIDA? Devolve "" (pode) ou o motivo da recusa.
+function recusaChipNaSaida(estado, chip) {
+  const reg = estado.animais && Object.prototype.hasOwnProperty.call(estado.animais, chip) ? estado.animais[chip] : null;
+  const br = (d) => String(d).split("-").reverse().join("/");
+  if (chip.length < 8 || !reg) return "NÃO EXISTE NO CURRAL";
+  if (reg.saida) return "JÁ DEU SAÍDA EM " + br(reg.saida) + (reg.saidaLote ? " (LOTE " + reg.saidaLote + ")" : "");
+  const outra = saidaListadaDoAnimalAtivo(estado, chip);
+  if (outra) return "JÁ ESTÁ NA SAÍDA " + (outra.lote || "?") + " DE " + br(outra.data);
+  return "";
+}
+// novos: os chips que nao estavam no lote ([{chip, peso}], chip so com numeros; peso numero ou null). quem: o usuario que adicionou.
+function adicionarChipsNaSaida(estado, l, novos, quem, agora) {
+  const data = String(l.data || "");
+  let dataOk = dataValida(data);
+  if (dataOk) { const d = new Date(data + "T00:00:00Z"); dataOk = !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === data; }
+  if (!dataOk) return { erro: "DATA DO LOTE INVÁLIDA" };
+  if (novos.length > 500) return { erro: "CHIPS DEMAIS DE UMA VEZ (MÁXIMO 500)" };
+  const cod = String(l.codigo == null ? "" : l.codigo);
+  const recusados = [], pesoRuim = [], vistos = new Set(), baixar = [], voltam = [];
+  for (const a of novos) {
+    if (vistos.has(a.chip)) { recusados.push(a.chip + " — REPETIDO"); continue; }
+    vistos.add(a.chip);
+    if (a.peso != null && !(isFinite(a.peso) && a.peso > 0 && a.peso <= 3000)) { pesoRuim.push(a.chip + " — PESO INVÁLIDO"); continue; }
+    // O cadastro diz que o animal JA saiu NESTE lote e o chip so nao esta na lista (foi tirado dela): volta pra lista, sem outra baixa.
+    const reg = estado.animais && Object.prototype.hasOwnProperty.call(estado.animais, a.chip) ? estado.animais[a.chip] : null;
+    if (cod && reg && reg.saida && String(reg.saidaLote == null ? "" : reg.saidaLote) === cod) { voltam.push(a); continue; }
+    const motivo = recusaChipNaSaida(estado, a.chip);
+    if (motivo) { recusados.push(a.chip + " — " + motivo); continue; }
+    baixar.push(a);
+  }
+  if (recusados.length) return { erro: "CHIP RECUSADO — NÃO DÁ PARA ADICIONAR", detalhes: recusados };
+  if (pesoRuim.length) return { erro: "PESO INVÁLIDO", detalhes: pesoRuim };
+  // Daqui pra baixo muda: a mesma baixa do DAR SAIDA, com os dados do lote.
+  const obs = l.origem === "computador" ? String(l.obs || "") : "";   // so no lote feito no DAR SAIDA a observacao do lote e a da saida
+  for (const a of baixar) {
+    const r = estado.animais[a.chip];
+    const antes = { codigo: r.codigo || "", comprador: r.comprador || "", responsavel: r.responsavel || "", obs: r.obs || "" };
+    aplicarManejo(estado, { tipo: "saida", data, codigo: cod, motivo: String(l.motivo || ""), observacao: obs,
+      responsavel: String(l.responsavel || ""), comprador: String(l.comprador || ""), animais: [a.peso != null ? { chip: a.chip, peso: a.peso } : { chip: a.chip }] });
+    const d = estado.animais[a.chip];
+    d.saidaLote = cod;
+    d.antesSaida = antes;
+  }
+  if (!Array.isArray(l.historico)) l.historico = [];
+  const voltou = new Set(voltam.map((a) => a.chip));
+  for (const a of novos) l.historico.push({ ts: agora, quem, acao: voltou.has(a.chip) ? "RECOLOCOU NA LISTA O CHIP" : "ADICIONOU O CHIP", chip: a.chip, peso: a.peso });
+  if (l.historico.length > 300) l.historico = l.historico.slice(-300);
+  return { ok: true, adicionados: novos.length };
+}
+
 function pesoMaiorQueZero(v) {
   const p = parseFloat(String(v).replace(",", "."));
   return !isNaN(p) && p > 0;
@@ -1126,7 +1221,7 @@ export default {
       if (!campo) return json({ ok: true, animais: [], comprador: "", motivo: "" });
       const l = (estado[campo] || []).filter((x) => String(x.codigo) === codigo)[0];
       if (!l) return json({ erro: "lote não encontrado" }, 404);
-      return json({ ok: true, animais: l.animais || [], semChip: Array.isArray(l.semChip) ? l.semChip : [], comprador: l.comprador || "", motivo: l.motivo || "", data: l.data || "" });
+      return json({ ok: true, animais: l.animais || [], semChip: Array.isArray(l.semChip) ? l.semChip : [], comprador: l.comprador || "", motivo: l.motivo || "", data: l.data || "", historico: Array.isArray(l.historico) ? l.historico : [] });
     }
 
     if (request.method === "GET" && url.pathname === "/cadastros") {
@@ -1345,18 +1440,37 @@ export default {
         if (c.motivo != null) l.motivo = String(c.motivo).toUpperCase();
         const compradorAntes = String(l.comprador || "");
         if (c.comprador != null) l.comprador = String(c.comprador);
+        let adicionados = 0;
         // Lote de SAIDA do tablet pode ter animal SEM CHIP (so o peso, em semChip): eles continuam no lote e na quantidade.
         if (Array.isArray(c.animais)) {
           const doTablet = {};   // peso que o tablet pegou de cada animal (lotes de saida do GerBov): continua guardado ao editar
           for (const a of (Array.isArray(l.animais) ? l.animais : [])) if (a && a.pesoTablet != null) doTablet[a.chip] = a.pesoTablet;
-          l.animais = normalizaAnimais(c.animais);
+          const lista = normalizaAnimais(c.animais);
+          // ADICIONAR CHIP (30/12/2026): chip que nao estava no lote. Numa SAIDA ele so entra se for de animal ATIVO, e o animal sai
+          // com a data, o motivo e o cliente do lote. Se algum for recusado, volta o aviso e NADA e gravado.
+          if (fonte === "saida") {
+            const jaNoLote = new Set((Array.isArray(l.animais) ? l.animais : []).map((a) => String(a && a.chip)));
+            // o mesmo chip nao pode aparecer mais vezes na lista do que ja aparecia (nao deixa repetir um chip que ja e do lote)
+            const vezes = (arr) => { const m = new Map(); for (const a of arr) { const k = String(a && a.chip); m.set(k, (m.get(k) || 0) + 1); } return m; };
+            const tinha = vezes(Array.isArray(l.animais) ? l.animais : []);
+            const repetidos = [...vezes(lista)].filter(([chip, n]) => n > 1 && jaNoLote.has(chip) && n > (tinha.get(chip) || 0)).map(([chip]) => chip + " — JÁ ESTÁ NESTE LOTE");
+            if (repetidos.length) return json({ erro: "CHIP REPETIDO NO LOTE", detalhes: repetidos }, 400);
+            const novos = lista.filter((a) => !jaNoLote.has(a.chip));
+            if (novos.length) {
+              const quem = String(body.usuario == null ? "" : body.usuario).trim().toUpperCase().slice(0, 60) || "NÃO INFORMADO";
+              const r = adicionarChipsNaSaida(estado, l, novos, quem, new Date().toISOString());
+              if (!r.ok) return json(r, 400);
+              adicionados = r.adicionados;
+            }
+          }
+          l.animais = lista;
           for (const a of l.animais) if (doTablet[a.chip] != null) a.pesoTablet = doTablet[a.chip];
           l.qtd = l.animais.length + (Array.isArray(l.semChip) ? l.semChip.length : 0);
         }
         else if (c.qtd != null) l.qtd = Number(c.qtd) || 0;
         if (fonte === "saida" && String(l.comprador || "") !== compradorAntes) aplicarClienteNosAnimaisDoLote(estado, l);
         await salvar(env, fazenda, estado);
-        return json({ ok: true });
+        return json(adicionados ? { ok: true, adicionados } : { ok: true });
       }
       if (fonte === "pesagem" || fonte === "contagem") {
         const e = (estado.log || []).filter((x) => x.tipo === fonte && x.ts === key)[0];

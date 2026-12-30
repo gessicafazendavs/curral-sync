@@ -1,0 +1,94 @@
+# Adiciona UM chip num lote de SAIDA que ja existe, do mesmo jeito que a tela faz (EDITAR LOTE > ADICIONAR > SALVAR).
+# Este repositorio e aberto: o chip e o peso NAO ficam escritos aqui e NAO aparecem no registro. Eles vem junto com o pedido
+# e sao lidos direto do arquivo do pedido. No registro so aparecem SIM/NAO, contagens e codigo de lote.
+# modo "conferir": so olha, nao muda nada. modo "gravar": manda salvar (o servidor confere de novo e recusa se nao puder).
+name: Adiciona chip num lote de saida (sem dados no registro)
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "conferir (nao muda nada) ou gravar"
+        required: true
+        default: "conferir"
+      lote:
+        description: "codigo do lote de saida"
+        required: true
+      chip:
+        description: "numero do chip (nao aparece no registro)"
+        required: true
+      peso:
+        description: "peso em kg, com ponto (nao aparece no registro); vazio = sem peso"
+        required: false
+        default: ""
+      quem:
+        description: "quem pediu (fica no historico do lote)"
+        required: true
+jobs:
+  chip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confere e, se for pedido, grava (so sim/nao e contagens)
+        run: |
+          set -u
+          cat > roda.js <<'JS'
+          const fs = require("fs");
+          const ev = (JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")).inputs) || {};
+          const B = "https://curral-sync.gessicafazendavs.workers.dev";
+          const modo = String(ev.modo || "conferir").trim().toLowerCase();
+          const lote = String(ev.lote || "").trim();
+          const chip = String(ev.chip || "").replace(/\D/g, "");
+          const quem = String(ev.quem || "").trim().toUpperCase().slice(0, 60);
+          const pesoTxt = String(ev.peso || "").trim().replace(",", ".");
+          const peso = pesoTxt === "" ? null : Number(pesoTxt);
+          const semDado = (t) => String(t).replace(/\d{6,}/g, "(chip)");
+          const pega = async (caminho, corpo) => {
+            const r = await fetch(B + caminho, corpo === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
+            let j = null; try { j = await r.json(); } catch {}
+            return { s: r.status, j: j || {} };
+          };
+          const olha = async (rotulo) => {
+            const d = (await pega("/curral/dados?fazenda=VS")).j;
+            const an = d.animais || {};
+            const reg = Object.prototype.hasOwnProperty.call(an, chip) ? an[chip] : null;
+            const resumo = (d.saidasLotes || []).find((l) => String(l.codigo) === lote);
+            const noLote = (await pega("/curral/lote-animais?fazenda=VS&fonte=saida&codigo=" + encodeURIComponent(lote))).j;
+            const lista = Array.isArray(noLote.animais) ? noLote.animais : [];
+            console.log(rotulo + ": lote " + lote + " existe: " + (resumo ? "SIM" : "NAO") + " | quantidade: " + (resumo ? resumo.qtd : "-") + " | chips na lista: " + lista.length + " | historico do lote: " + (Array.isArray(noLote.historico) ? noLote.historico.length : "-") + " | ativos no Curral: " + (d.chips || []).length + " | cadastrados: " + Object.keys(an).length + " | lotes de saida: " + (d.saidasLotes || []).length);
+            console.log(rotulo + ": chip pedido (" + chip.length + " numeros): " + (reg ? (reg.saida ? "EXISTE, COM SAIDA (lote " + semDado(reg.saidaLote || "?") + ", data " + String(reg.saida) + ")" : "EXISTE E ESTA ATIVO") : "NAO EXISTE NO CURRAL") + " | ja esta na lista deste lote: " + (lista.some((a) => String(a.chip) === chip) ? "SIM" : "NAO"));
+            return { d, reg, resumo, lista };
+          };
+          (async () => {
+            if (!lote || chip.length < 8 || !quem) { console.log("pedido incompleto (lote, chip ou quem)"); process.exit(1); }
+            if (peso !== null && !(isFinite(peso) && peso > 0 && peso <= 3000)) { console.log("peso invalido"); process.exit(1); }
+            console.log("modo: " + (modo === "gravar" ? "GRAVAR" : "CONFERIR (nao muda nada)") + " | com peso: " + (peso === null ? "NAO" : "SIM"));
+            const antes = await olha("ANTES");
+            if (!antes.resumo) { console.log("lote nao encontrado: nada feito"); process.exit(1); }
+            // em que listas de SAIDA o chip aparece (so os codigos dos lotes)
+            const listas = [];
+            for (const l of (antes.d.saidasLotes || [])) {
+              const j = (await pega("/curral/lote-animais?fazenda=VS&fonte=saida&codigo=" + encodeURIComponent(String(l.codigo)))).j;
+              if ((Array.isArray(j.animais) ? j.animais : []).some((a) => String(a.chip) === chip)) listas.push(semDado(l.codigo));
+            }
+            console.log("ANTES: listas de saida em que o chip aparece: " + (listas.length ? listas.join(", ") : "nenhuma"));
+            const el = [];
+            for (const [campo, fonte] of [["entradasLotes", "entrada"], ["nascimentosLotes", "nascimento"]]) for (const l of (antes.d[campo] || [])) {
+              const j = (await pega("/curral/lote-animais?fazenda=VS&fonte=" + fonte + "&codigo=" + encodeURIComponent(String(l.codigo)))).j;
+              if ((Array.isArray(j.animais) ? j.animais : []).some((a) => String(a.chip) === chip)) el.push(fonte + " " + semDado(l.codigo) + " (" + String(l.data || "") + ")");
+            }
+            console.log("ANTES: listas de entrada/nascimento em que o chip aparece: " + (el.length ? el.join(", ") : "nenhuma"));
+            if (modo !== "gravar") { console.log("so conferiu: nada foi mudado"); return; }
+            if (antes.lista.some((a) => String(a.chip) === chip)) { console.log("o chip JA ESTA na lista deste lote: nada a fazer, nada foi mudado"); return; }
+            const corpo = { fonte: "saida", key: lote, usuario: quem, campos: { animais: antes.lista.map((a) => ({ chip: a.chip, peso: a.peso })).concat([{ chip, peso }]) } };
+            const r = await pega("/curral/lote-salvar?fazenda=VS", corpo);
+            console.log("GRAVAR: resposta " + r.s + " | gravou: " + (r.j.ok === true ? "SIM" : "NAO") + " | adicionados: " + (r.j.adicionados || 0) + (r.j.erro ? " | recusa: " + semDado(r.j.erro) + (Array.isArray(r.j.detalhes) ? " — " + r.j.detalhes.map(semDado).join("; ") : "") : ""));
+            const depois = await olha("DEPOIS");
+            const certo = r.j.ok === true && r.j.adicionados === 1 && depois.resumo && Number(depois.resumo.qtd) === Number(antes.resumo.qtd) + 1 && depois.lista.length === antes.lista.length + 1
+              && depois.lista.slice(0, antes.lista.length).every((a, i) => String(a.chip) === String(antes.lista[i].chip) && a.peso === antes.lista[i].peso && a.pesoTablet === antes.lista[i].pesoTablet);
+            console.log("DEPOIS: quantidade do lote +1 e os chips de antes iguais (na ordem, com os pesos): " + (certo ? "SIM" : "NAO"));
+            const outros = (d) => JSON.stringify((d.saidasLotes || []).filter((l) => String(l.codigo) !== lote)) + JSON.stringify(d.entradasLotes || []) + JSON.stringify(d.nascimentosLotes || []) + JSON.stringify(d.manejosLotes || []);
+            console.log("DEPOIS: os outros lotes iguais: " + (outros(antes.d) === outros(depois.d) ? "SIM" : "NAO") + " | outros animais iguais: " + (Object.keys(antes.d.animais || {}).every((k) => k === chip || JSON.stringify(antes.d.animais[k]) === JSON.stringify((depois.d.animais || {})[k])) && Object.keys(depois.d.animais || {}).length === Object.keys(antes.d.animais || {}).length ? "SIM" : "NAO"));
+            if (!certo) process.exit(1);
+          })().catch((e) => { console.log("falhou: " + semDado(e && e.message ? e.message : e)); process.exit(1); });
+          JS
+          node roda.js
+          rm -f roda.js
