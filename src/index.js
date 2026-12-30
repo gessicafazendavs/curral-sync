@@ -940,6 +940,8 @@ function gerbovAplica(estado, pedido, agora) {
   if (chips.length !== 2474 || ativosAntes !== 2380) return falha("total de animais", { animais: chips.length, ativos: ativosAntes });
   const iatfAntes = JSON.stringify([estado.iatf || {}, estado.ultra || {}]);
   const pesagensAntes = chips.reduce((s, c) => s + arr(animais[c].pesagens).length, 0);
+  const pesagemDeVerdade = (x) => !!x && Number(x.p) > 0;
+  const fotoPesagens = {}; for (const c of chips) fotoPesagens[c] = arr(animais[c].pesagens).filter(pesagemDeVerdade).map((x) => String(x.d) + "|" + Number(x.p));
   const semChipAntes = ORDEM.reduce((s, c) => s + tablet[c].semChip.length, 0), pesoSemChipAntes = ORDEM.reduce((s, c) => s + tablet[c].semChip.reduce((x, p) => x + (Number(p) || 0), 0), 0);
 
   // ---------------- daqui para baixo muda ----------------
@@ -961,12 +963,18 @@ function gerbovAplica(estado, pedido, agora) {
   for (const e of registros) { const novo = nomes[String(e.loteSaida)]; e.codigo = novo; e.loteSaida = novo; }
   // 1) as saidas do GerBov
   if (!Array.isArray(estado.saidasLotes)) estado.saidasLotes = [];
+  let zerosTrocados = 0;
   for (const cod of ORDEM) {
     const d = dados[cod];
     const lista = G[cod].map((c) => { const o = { chip: c, peso: d.peso != null ? d.peso : (pesoTablet[c] != null ? pesoTablet[c] : null) }; if (pesoTablet[c] != null) o.pesoTablet = pesoTablet[c]; return o; });
     const ativos = G[cod].filter((c) => !animais[c].saida);
     const antes = {};
     for (const c of ativos) { const r = animais[c]; antes[c] = { codigo: r.codigo || "", comprador: r.comprador || "", responsavel: r.responsavel || "", obs: r.obs || "" }; }
+    // A CONTAGEM SIMPLES de 28/12 (sem balanca) deixou em alguns destes animais uma "pesagem" de 0 kg no dia da saida. Pesagem de
+    // 0 kg nao existe; no lugar dela entra o peso de venda do GerBov (so quando o GerBov tem o peso, e so em quem sai agora).
+    let zeros = 0;
+    if (d.peso != null) for (const c of ativos) { const r = animais[c]; if (!Array.isArray(r.pesagens)) continue; const fica = r.pesagens.filter((x) => !(x && x.d === d.data && !pesagemDeVerdade(x))); zeros += r.pesagens.length - fica.length; r.pesagens = fica; }
+    zerosTrocados += zeros;
     // a mesma baixa de sempre (marca a saida, registra em "saidas" e a pesagem do dia, se tiver peso)
     aplicarManejo(estado, { tipo: "saida", data: d.data, codigo: cod, motivo: d.motivo, comprador: d.comprador, animais: ativos.map((c) => (d.peso != null ? { chip: c, peso: d.peso } : { chip: c })) });
     for (const c of ativos) { const r = estado.animais[c]; r.saidaLote = cod; r.antesSaida = antes[c]; }
@@ -980,7 +988,8 @@ function gerbovAplica(estado, pedido, agora) {
     }
     for (const s of avulsas) if (doGerbov[String(s.chip)] === cod) { s.codigo = cod; if (d.comprador) s.comprador = d.comprador; }
     estado.saidasLotes.push({ codigo: cod, data: d.data, motivo: d.motivo, qtd: lista.length, comprador: d.comprador, animais: lista, responsavel: "", obs: "", origem: "gerbov", ts: agora });
-    rel.gerbov[cod] = { animais: lista.length, deramSaidaAgora: ativos.length, trocaramDoTablet: trocados, comPesoDoTablet: lista.filter((a) => a.pesoTablet != null).length };
+    rel.gerbov[cod] = { animais: lista.length, deramSaidaAgora: ativos.length, trocaramDoTablet: trocados, comPesoDoTablet: lista.filter((a) => a.pesoTablet != null).length, pesagemZeroTrocadaPeloPesoDeVenda: zeros };
+    if (d.peso != null && ativos.some((c) => !arr(estado.animais[c].pesagens).some((x) => x && x.d === d.data && Number(x.p) === d.peso))) return falha("peso de venda do lote " + cod + " fora da pesagem do animal");
   }
   // 3) chips de teste: para o arquivo
   if (!estado.arquivo || typeof estado.arquivo !== "object") estado.arquivo = {};
@@ -1021,7 +1030,8 @@ function gerbovAplica(estado, pedido, agora) {
   if (JSON.stringify([estado.iatf || {}, estado.ultra || {}]) !== iatfAntes) return falha("o IATF mudou");
   // nenhuma pesagem a menos: as de antes continuam e entram as do peso de venda do GerBov (so nos animais que sairam agora)
   const pesagensFim = depois.reduce((s, c) => s + arr(estado.animais[c].pesagens).length, 0);
-  if (pesagensFim !== pesagensAntes + pesagensNovas) return falha("pesagens no fim", { antes: pesagensAntes, depois: pesagensFim });
+  if (pesagensFim !== pesagensAntes + pesagensNovas - zerosTrocados) return falha("pesagens no fim", { antes: pesagensAntes, depois: pesagensFim, zerosTrocados });
+  for (const c of depois) { if (!fotoPesagens[c] || !fotoPesagens[c].length) continue; const agoraTem = new Set(arr(estado.animais[c].pesagens).map((x) => String(x.d) + "|" + Number(x.p))); if (fotoPesagens[c].some((k) => !agoraTem.has(k))) return falha("pesagem de antes que sumiu"); }
   if (Object.keys(pesoTablet).some((c) => !arr(estado.animais[c].pesagens).some((x) => x && x.d === "2026-12-28" && Number(x.p) === Number(pesoTablet[c])))) return falha("peso do tablet fora da pesagem do animal");
   const ts = ["T02", "T03", "T04", "T05"].map((t) => umLote("saidasLotes", t));
   if (ts.some((l) => !l) || ts.reduce((s, l) => s + l.semChip.length, 0) !== semChipAntes || ts.reduce((s, l) => s + l.semChip.reduce((x, p) => x + (Number(p) || 0), 0), 0) !== pesoSemChipAntes) return falha("pesos dos animais sem chip do tablet");
@@ -1034,7 +1044,7 @@ function gerbovAplica(estado, pedido, agora) {
   rel.fim = { animais: depois.length, ativos: ativosFim.length, comSaida: depois.length - ativosFim.length, ativosPorSexoEIdade: faixas,
     entradas: { lotes: cont("entradasLotes"), animais: soma("entradasLotes") }, nascimentos: { lotes: cont("nascimentosLotes"), animais: soma("nascimentosLotes") },
     saidas: { lotes: cont("saidasLotes"), animais: soma("saidasLotes"), lotesT: arr(estado.saidasLotes).filter(ehT).length, animaisNosLotesT: arr(estado.saidasLotes).filter(ehT).reduce((s, l) => s + (Number(l.qtd) || 0), 0) },
-    pesagens: { antes: pesagensAntes, depois: pesagensFim }, arquivo: { animais: Object.keys(estado.arquivo.animais).length, lotes: estado.arquivo.lotes.length } };
+    pesagens: { antes: pesagensAntes, depois: pesagensFim, novasComOPesoDeVenda: pesagensNovas, zeroTrocadaPeloPesoDeVenda: zerosTrocados }, arquivo: { animais: Object.keys(estado.arquivo.animais).length, lotes: estado.arquivo.lotes.length } };
   estado[GERBOV_FEITO] = { em: agora };
   return { ok: true, relatorio: rel };
 }
