@@ -138,6 +138,63 @@ function edTestar(e,chip){if(e.animais.some(function(a){return a.chip===chip;}))
 function edAdicionar(){var e=window.__loteEdit;if(!e||e.fonte!=="saida"||!e.animais||e.salvando)return;sincPesos();edCampo();if(e.falhaLista){edAviso("erro",["NÃO CARREGOU OS CHIPS DESTE LOTE","CLIQUE EM CANCELAR E EM EDITAR DE NOVO"],null);return;}var chip=sdDig(e.addChip||"");if(!chip){edAviso("erro",["DIGITE O NÚMERO DO CHIP"],"edChip");return;}var p=sdNum(e.addPeso||"");if(!sdPesoOk(p)){edAviso("erro",["PESO INVÁLIDO","CORRIJA OU DEIXE EM BRANCO"],"edPeso");return;}var tem=e.animais.some(function(a){return a.chip===chip;});if(!tem&&e.orig&&Object.prototype.hasOwnProperty.call(e.orig,chip)){e.animais.push({chip:chip,peso:(p===null?e.orig[chip]:p)});e.addChip="";e.addPeso="";edAviso("ok",["ESTE CHIP JÁ ERA DO LOTE: VOLTOU PARA A LISTA",chip],"edChip");return;}var err=edTestar(e,chip);if(err&&err!=="VOLTA"){edAviso("erro",err,"edChip");return;}if(!edQuem()){edAviso("erro",["ESCREVA QUEM ESTÁ ADICIONANDO"],"edQuem");return;}e.animais.push({chip:chip,peso:p,novo:true});e.addChip="";e.addPeso="";var d=sdDetalhe(chip);edAviso("ok",[(err==="VOLTA"?"ESTE ANIMAL JÁ ESTÁ COM SAÍDA NESTE LOTE: VOLTA PARA A LISTA ✓":"CHIP ADICIONADO ✓")+" — SÓ GRAVA QUANDO CLICAR EM SALVAR",chip+(d?(" — "+d):"")],"edChip");}
 function edHistorico(e){var hs=(e&&Array.isArray(e.historico))?e.historico:[];if(!hs.length)return "";var h='<div id="edHist" style="font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:6px"><b>HISTÓRICO DO LOTE</b>';for(var i=hs.length-1;i>=0&&i>=hs.length-30;i--){var x=hs[i]||{};h+='<div>'+esc(edQuando(x.ts))+' — '+esc(x.quem||"")+' '+esc(x.acao||"")+' '+esc(x.chip||"")+((x.peso!=null&&x.peso!=="")?(' ('+esc(relKg(Number(x.peso)))+' KG)'):'')+'</div>';}return h+'</div>';}
 function edChipsBloco(e,an){var h="";if(e.fonte==="saida"){var lb="display:grid;font-size:12px;gap:2px;font-weight:600;color:var(--muted)";var inp="padding:8px;border:1px solid var(--line);border-radius:6px;font-size:15px;text-transform:uppercase;background:#fff;color:#192e27;min-width:0;height:44px";h+='<div id="edAdd" style="border:1px solid var(--green);border-radius:8px;padding:8px;display:grid;gap:8px;background:#f8fbf6"><div style="font-size:12px;font-weight:700;color:var(--green)">ADICIONAR CHIP NESTE LOTE (SÓ GRAVA QUANDO CLICAR EM SALVAR)</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">';h+='<label style="'+lb+';flex:2 1 250px">NÚMERO DO CHIP<input id="edChip" inputmode="numeric" autocomplete="off" placeholder="DIGITE O CHIP E TECLE ENTER" value="'+esc(e.addChip||"")+'" oninput="edCampo()" onkeydown="edTecla(event)" style="'+inp+';font-size:18px;font-weight:700;letter-spacing:1px"></label>';h+='<label style="'+lb+';flex:0 1 130px">PESO KG (OPCIONAL)<input id="edPeso" inputmode="decimal" autocomplete="off" value="'+esc(e.addPeso||"")+'" oninput="edCampo()" onkeydown="edTecla(event)" style="'+inp+';font-size:18px"></label>';if(!SD_USUARIO)h+='<label style="'+lb+';flex:1 1 160px">QUEM ESTÁ ADICIONANDO<input id="edQuem" maxlength="60" autocomplete="off" value="'+esc(e.addQuem!=null?e.addQuem:edQuemPadrao())+'" oninput="edCampo()" onkeydown="edTecla(event)" style="'+inp+'"></label>';h+='<button onclick="edAdicionar()" style="padding:10px 16px;background:var(--green);color:#fff;border:0;border-radius:8px;font-weight:700;font-size:15px;cursor:pointer">ADICIONAR</button></div>';if(e.addMsg&&e.addMsg.linhas&&e.addMsg.linhas.length){var er=(e.addMsg.tipo==="erro");var mh="";for(var m=0;m<e.addMsg.linhas.length;m++)mh+=(m?"<br>":"")+((m===0&&er)?"⚠ ":"")+esc(e.addMsg.linhas[m]);h+='<div id="edAddMsg" style="border-radius:10px;padding:10px 12px;font-weight:700;text-align:center;'+(er?'background:#fbeeec;color:var(--red);font-size:17px;border:2px solid var(--red)':'background:#eef6ee;color:var(--green);font-size:15px;border:2px solid var(--green)')+'">'+mh+'</div>';}h+='</div>';}var novos=0;for(var k=0;k<an.length;k++)if(an[k].novo)novos++;h+='<div style="font-size:12px;color:var(--muted)">CHIPS DO LOTE ('+an.length+')'+(novos?(' — <b id="edNovos" style="color:var(--green)">'+novos+(novos===1?' NOVO':' NOVOS')+', SÓ GRAVA NO SALVAR</b>'):'')+' — edite o peso ou exclua um por um</div><div style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px"><table style="margin:0"><tr><th>#</th><th>Chip</th><th>Peso (kg)</th><th>Ação</th></tr>';function linha(i){var a=an[i];var _pz=a.peso;if(!a.novo&&(_pz==null||_pz==="")){var _am=(D.animais||{})[a.chip];if(_am&&_am.peso!=null&&_am.peso!=="")_pz=_am.peso;}var det=a.novo?sdDetalhe(a.chip):"";return '<tr'+(a.novo?' data-novo="1" style="background:#eef6ee"':'')+'><td>'+(a.novo?'<b style="color:var(--green)">NOVO</b>':(i+1))+'</td><td>'+esc(a.chip)+(det?('<div style="font-size:11px;color:var(--muted)">'+esc(det)+'</div>'):'')+'</td><td><input id="pz_'+i+'" type="number" step="0.001" value="'+esc(_pz==null?"":_pz)+'" oninput="edPesoLinha('+i+',this.value)" style="width:96px;padding:4px"></td><td><button data-chip-del="'+i+'" style="background:var(--red);color:#fff;border:0;border-radius:6px;padding:3px 8px;cursor:pointer">'+(a.novo?'Tirar':'Excluir')+'</button></td></tr>';}for(var i=an.length-1;i>=0;i--)if(an[i].novo)h+=linha(i);for(var j=0;j<an.length;j++)if(!an[j].novo)h+=linha(j);return h+'</table></div>';}
+/* ===== NASCIMENTOS COM FOTO PARA CONFERIR (pedido de 30/12/2026) =====
+   O aplicativo do vaqueiro manda o nascimento com a FOTO do chip (o número escrito no brinco). Aqui, na aba NASCIMENTO, a pessoa confere
+   um por um: vê a foto e os dados (data, lote, raça, peso, sexo, quem lançou), digita o número do chip (15 números; no brinco aparecem só
+   os 8 últimos) e clica em DAR ENTRADA COMO NASCIMENTO, ou marca COM PROBLEMA com a observação. Não entra chip que já existe no Curral.
+   Depois de lançado, sai da lista de conferir e fica em JÁ LANÇADOS, com a foto guardada. O que se digita fica guardado enquanto a tela
+   se atualiza sozinha. Aqui não se usa janela de confirmação do navegador (dentro do sistema ela não abre): a confirmação é na tela. */
+var NF={id:"",chip:"",mae:"",quem:null,msg:null,prob:false,probObs:"",conf:false,enviando:false};
+function nfItens(){return (D.nascFoto&&Array.isArray(D.nascFoto.conferir))?D.nascFoto.conferir:[];}
+function nfLancados(){return (D.nascFoto&&Array.isArray(D.nascFoto.lancados))?D.nascFoto.lancados:[];}
+function nfLimpa(){NF.chip="";NF.mae="";NF.msg=null;NF.prob=false;NF.probObs="";NF.conf=false;}
+function nfAtual(){var l=nfItens();if(!l.length)return null;for(var i=0;i<l.length;i++)if(l[i].id===NF.id)return {i:i,it:l[i]};NF.id=l[0].id;nfLimpa();return {i:0,it:l[0]};}
+function nfQs(){return location.search||"?fazenda=VS";}
+function nfFoto(id,qual){return "/curral/nasc-foto-imagem"+nfQs()+"&id="+encodeURIComponent(id)+"&qual="+qual;}
+function nfQuem(){return SD_USUARIO||String((NF.quem!=null?NF.quem:edQuemPadrao())||"").trim().toUpperCase().slice(0,60);}
+function nfTem(chip){return Object.prototype.hasOwnProperty.call(D.animais||{},chip);}
+function nfPrefixo(){var la=nfLancados();if(la.length&&la[0].chip&&String(la[0].chip).length===15)return String(la[0].chip).slice(0,7);var ks=Object.keys(D.animais||{});if(window.__nfPf&&window.__nfPf.n===ks.length)return window.__nfPf.p;var c={},best="",bn=0;for(var i=0;i<ks.length;i++){var k=ks[i];if(k.length!==15)continue;var p=k.slice(0,7);c[p]=(c[p]||0)+1;if(c[p]>bn){bn=c[p];best=p;}}window.__nfPf={n:ks.length,p:best};return best;}
+function nfSugTxt(){var d=sdDig(NF.chip||"");if(!d.length)return "";var p=nfPrefixo();if(d.length===8&&p)return '<button id="nfCompleta" onclick="nfCompletar()" style="padding:8px 12px;border:2px solid var(--green);border-radius:8px;background:#eef6ee;color:var(--green);font-weight:700;cursor:pointer">COMPLETAR: '+esc(p)+' + '+esc(d)+'</button>';if(d.length!==15)return '<span style="color:var(--muted);font-weight:700">'+d.length+' DE 15 NÚMEROS</span>';if(nfTem(d))return '<span style="color:var(--red);font-weight:700">⚠ ESTE CHIP JÁ EXISTE NO CURRAL</span>';return '<span style="color:var(--green);font-weight:700">15 NÚMEROS ✓ — CHIP NOVO</span>';}
+function nfCampo(){var c=document.getElementById("nfChip"),m=document.getElementById("nfMae"),q=document.getElementById("nfQuem"),o=document.getElementById("nfObs");if(c)NF.chip=c.value;if(m)NF.mae=m.value;if(q){NF.quem=q.value;window.__edQuemNome=q.value;}if(o)NF.probObs=o.value;var s=document.getElementById("nfSug");if(s)s.innerHTML=nfSugTxt();}
+function nfDigitou(){if(NF.conf){var ae=document.activeElement,qual=(ae&&ae.id)||"nfChip",pos=null;try{pos=ae.selectionStart;}catch(e){}NF.conf=false;nfCampo();render();var c=document.getElementById(qual);if(c){c.focus();try{if(pos==null)pos=c.value.length;c.setSelectionRange(pos,pos);}catch(e){}}return;}nfCampo();}
+function nfCompletar(){nfCampo();var d=sdDig(NF.chip||""),p=nfPrefixo();if(d.length!==8||!p)return;NF.chip=p+d;NF.msg=null;render();var c=document.getElementById("nfChip");if(c)c.focus();}
+function nfAviso(tipo,linhas,foco){NF.msg={tipo:tipo,linhas:linhas};var fe=document.getElementById("edFeito");if(fe)fe.style.display="none";render();var el=foco?document.getElementById(foco):null;if(el){el.focus();if(tipo==="erro"&&el.select)el.select();}}
+function nfIr(d){var l=nfItens(),a=nfAtual();if(!a||NF.enviando)return;var i=a.i+d;if(i<0)i=l.length-1;if(i>=l.length)i=0;NF.id=l[i].id;nfLimpa();render();}
+function nfTecla(ev){if(ev&&ev.key==="Enter"){ev.preventDefault();nfPedir();}}
+function nfPedir(){var a=nfAtual();if(!a||NF.enviando)return;nfCampo();var chip=sdDig(NF.chip||"");if(chip.length!==15){nfAviso("erro",["O CHIP TEM QUE TER 15 NÚMEROS",chip.length?("VOCÊ DIGITOU "+chip.length):"DIGITE O NÚMERO QUE APARECE NA FOTO"],"nfChip");return;}if(nfTem(chip)){var r=D.animais[chip]||{};nfAviso("erro",["ESTE CHIP JÁ EXISTE NO CURRAL",r.saida?("JÁ DEU SAÍDA EM "+dt(r.saida)):"O ANIMAL ESTÁ ATIVO","O MESMO CHIP NÃO ENTRA DUAS VEZES"],"nfChip");return;}var mae=sdDig(NF.mae||"");if(mae){if(mae===chip){nfAviso("erro",["A MÃE E O BEZERRO NÃO PODEM TER O MESMO CHIP"],"nfMae");return;}if(!nfTem(mae)){nfAviso("erro",["O CHIP DA MÃE NÃO EXISTE NO CURRAL","CONFIRA O NÚMERO OU DEIXE EM BRANCO"],"nfMae");return;}}if(!nfQuem()){nfAviso("erro",["ESCREVA QUEM ESTÁ CONFERINDO"],"nfQuem");return;}NF.conf=true;NF.prob=false;NF.msg=null;render();}
+function nfNao(){NF.conf=false;NF.prob=false;NF.msg=null;render();}
+function nfManda(caminho,corpo,feito){var a=nfAtual();if(!a||NF.enviando)return;NF.enviando=true;NF.msg={tipo:"ok",linhas:["GRAVANDO…"]};render();fetch(caminho+nfQs(),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corpo)}).then(function(r){return r.json();}).then(function(j){NF.enviando=false;if(j&&j.ok){var l=nfItens(),prox="";for(var i=0;i<l.length;i++)if(l[i].id===corpo.id){prox=(l[i+1]||l[0]||{}).id||"";break;}NF.id=(prox===corpo.id)?"":prox;nfLimpa();edFeito(feito(j));carregarAgora();}else{NF.conf=false;nfAviso("erro",[String((j&&j.erro)||"NÃO DEU PARA GRAVAR").toUpperCase()].concat((j&&Array.isArray(j.detalhes))?j.detalhes.slice(0,6):[]).concat(["NADA FOI GRAVADO"]),null);}}).catch(function(){NF.enviando=false;NF.conf=false;nfAviso("erro",["NÃO DEU PARA GRAVAR","CONFIRA A INTERNET E TENTE DE NOVO"],null);});}
+function nfLancar(){var a=nfAtual();if(!a)return;var chip=sdDig(NF.chip||"");nfManda("/curral/nasc-foto-lancar",{id:a.it.id,chip:chip,chipMae:sdDig(NF.mae||""),usuario:nfQuem()},function(){return "NASCIMENTO LANÇADO ✓ — CHIP "+chip;});}
+function nfProblema(){NF.prob=true;NF.conf=false;NF.msg=null;render();var o=document.getElementById("nfObs");if(o)o.focus();}
+function nfProblemaGravar(){var a=nfAtual();if(!a)return;nfCampo();var obs=String(NF.probObs||"").trim();if(obs.length<3){nfAviso("erro",["ESCREVA O PROBLEMA NA OBSERVAÇÃO"],"nfObs");return;}if(!nfQuem()){nfAviso("erro",["ESCREVA QUEM ESTÁ CONFERINDO"],"nfQuem");return;}nfManda("/curral/nasc-foto-problema",{id:a.it.id,obs:obs,usuario:nfQuem()},function(){return "MARCADO COM PROBLEMA ✓";});}
+function carregarAgora(){fetch("/curral/dados"+location.search).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){D=j;render();}}).catch(function(){});}
+function nfLinha(r,v){return '<tr><td style="color:var(--muted);font-size:12px;white-space:nowrap;padding:5px 8px">'+r+'</td><td style="font-weight:700;padding:5px 8px">'+v+'</td></tr>';}
+function nfImagem(it,qual,rotulo){var tem=(qual==="mae")?it.temFotoMae:it.temFoto;var h='<div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px">'+rotulo+'</div>';if(!tem)return h+'<div style="border:2px dashed var(--red);border-radius:8px;padding:28px 10px;text-align:center;color:var(--red);font-weight:700">SEM FOTO</div>';var u=nfFoto(it.id,qual);return h+'<a href="'+esc(u)+'" target="_blank" rel="noopener" title="ABRIR A FOTO GRANDE"><img data-nf-foto="'+qual+'" src="'+esc(u)+'" alt="FOTO DO CHIP" style="display:block;max-width:100%;max-height:'+(qual==="mae"?"220":"440")+'px;border-radius:8px;border:1px solid var(--line);background:#f1f1f1"></a><div style="font-size:11px;color:var(--muted);margin-top:2px">CLIQUE NA FOTO PARA ABRIR GRANDE</div>';}
+function nfBloco(){
+ var l=nfItens(),a=nfAtual(),la=nfLancados();
+ var h='<div id="nfBox" style="background:#fff;border:2px solid var(--green);border-radius:10px;padding:12px;margin:8px 0 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:980px">';
+ if(!a){h+='<strong>NASCIMENTOS COM FOTO PARA CONFERIR</strong><div id="nfVazio" style="color:var(--muted);font-size:13px">NENHUM NASCIMENTO COM FOTO PARA CONFERIR AGORA. O QUE O APLICATIVO MANDAR APARECE AQUI.</div>';}
+ else{var it=a.it;
+  h+='<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><strong id="nfTitulo">NASCIMENTOS COM FOTO PARA CONFERIR — '+(a.i+1)+' DE '+l.length+'</strong>'+(l.length>1?'<span style="white-space:nowrap"><button onclick="nfIr(-1)" style="padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-weight:700">◀ ANTERIOR</button> <button onclick="nfIr(1)" style="padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-weight:700">PRÓXIMO ▶</button></span>':'')+'</div>';
+  if(it.status==="problema")h+='<div id="nfProbFaixa" style="background:#fbeeec;color:var(--red);border:2px solid var(--red);border-radius:8px;padding:8px 10px;font-weight:700">⚠ COM PROBLEMA: '+esc(it.problemaObs||"")+'<div style="font-size:12px;font-weight:600">MARCADO POR '+esc(it.problemaPor||"")+' EM '+esc(edQuando(it.problemaEm))+'. SE JÁ RESOLVEU, DÁ PARA DIGITAR O CHIP E DAR ENTRADA.</div></div>';
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start"><div style="min-width:0">'+nfImagem(it,"chip","FOTO DO CHIP DO BEZERRO")+'</div><div style="min-width:0">';
+  h+='<table id="nfDados" style="margin:0;font-size:14px">'+nfLinha("DATA",dt(it.data))+nfLinha("LOTE",esc(it.codigo||"—"))+nfLinha("RAÇA",esc(it.raca||"—"))+nfLinha("PESO",(it.peso!=null&&it.peso!=="")?(esc(relKg(Number(it.peso)))+" KG"):"—")+nfLinha("SEXO",esc(it.sexo||"—"))+nfLinha("QUEM LANÇOU",esc(it.responsavel||"—"))+(it.obs?nfLinha("OBSERVAÇÃO",esc(it.obs)):"")+nfLinha("CHEGOU EM",esc(edQuando(it.recebido)))+'</table>';
+  if(it.temFotoMae)h+='<div style="margin-top:10px">'+nfImagem(it,"mae","FOTO DO CHIP DA MÃE")+'</div>';
+  h+='</div></div>';
+  var lb="display:grid;font-size:12px;gap:2px;font-weight:600;color:var(--muted)";var inp="padding:8px;border:1px solid var(--line);border-radius:6px;font-size:18px;text-transform:uppercase;background:#fff;color:#192e27;min-width:0;height:46px";
+  h+='<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end"><label style="'+lb+';flex:2 1 260px">NÚMERO DO CHIP DO BEZERRO (15 NÚMEROS)<input id="nfChip" inputmode="numeric" autocomplete="off" maxlength="20" value="'+esc(NF.chip||"")+'" oninput="nfDigitou()" onkeydown="nfTecla(event)" style="'+inp+';font-weight:700;letter-spacing:1px"></label>';
+  if(it.temFotoMae)h+='<label style="'+lb+';flex:1 1 200px">CHIP DA MÃE (OPCIONAL)<input id="nfMae" inputmode="numeric" autocomplete="off" maxlength="20" value="'+esc(NF.mae||"")+'" oninput="nfDigitou()" onkeydown="nfTecla(event)" style="'+inp+'"></label>';
+  if(!SD_USUARIO)h+='<label style="'+lb+';flex:1 1 170px">QUEM ESTÁ CONFERINDO<input id="nfQuem" maxlength="60" autocomplete="off" value="'+esc(NF.quem!=null?NF.quem:edQuemPadrao())+'" oninput="nfCampo()" style="'+inp+';font-size:15px"></label>';
+  h+='</div><div style="font-size:12px;color:var(--muted)">NO BRINCO APARECEM SÓ OS 8 ÚLTIMOS NÚMEROS. DIGITE OS 15, OU DIGITE OS 8 DO BRINCO E CLIQUE EM COMPLETAR. <span id="nfSug">'+nfSugTxt()+'</span></div>';
+  if(NF.msg&&NF.msg.linhas&&NF.msg.linhas.length){var er=(NF.msg.tipo==="erro");var mh="";for(var m=0;m<NF.msg.linhas.length;m++)mh+=(m?"<br>":"")+((m===0&&er)?"⚠ ":"")+esc(NF.msg.linhas[m]);h+='<div id="nfMsg" style="border-radius:10px;padding:10px 12px;font-weight:700;text-align:center;'+(er?'background:#fbeeec;color:var(--red);font-size:17px;border:2px solid var(--red)':'background:#eef6ee;color:var(--green);font-size:15px;border:2px solid var(--green)')+'">'+mh+'</div>';}
+  var bt="padding:12px 16px;border-radius:8px;font-weight:700;font-size:15px;cursor:pointer";
+  if(NF.conf){var cz=sdDig(NF.chip||""),mz=sdDig(NF.mae||"");h+='<div id="nfConf" style="border:2px solid var(--green);border-radius:10px;padding:10px 12px;background:#eef6ee;display:grid;gap:8px"><div style="font-weight:700;color:var(--green);font-size:16px">CONFIRMA A ENTRADA COMO NASCIMENTO?</div><div style="font-size:15px">CHIP <b style="font-size:20px;letter-spacing:1px">'+esc(cz.slice(0,7))+' '+esc(cz.slice(7))+'</b> • '+esc(it.sexo||"SEM SEXO")+' • '+((it.peso!=null&&it.peso!=="")?(esc(relKg(Number(it.peso)))+" KG"):"SEM PESO")+' • LOTE '+esc(it.codigo||"—")+' • '+dt(it.data)+(mz?(' • MÃE '+esc(mz)):'')+'</div><div><button id="nfSim" onclick="nfLancar()" style="'+bt+';background:var(--green);color:#fff;border:0">SIM, DAR ENTRADA</button> <button onclick="nfNao()" style="'+bt+';background:#fff;border:1px solid var(--line)">NÃO</button></div></div>';}
+  else if(NF.prob){h+='<div id="nfProb" style="border:2px solid var(--red);border-radius:10px;padding:10px 12px;display:grid;gap:8px"><label style="'+lb+'">OBSERVAÇÃO: O QUE ESTÁ ERRADO (FOTO RUIM, FALTA DADO…)<textarea id="nfObs" maxlength="300" rows="2" oninput="nfCampo()" style="padding:8px;border:1px solid var(--line);border-radius:6px;font-size:15px;text-transform:uppercase;font-family:inherit">'+esc(NF.probObs||"")+'</textarea></label><div><button id="nfProbGravar" onclick="nfProblemaGravar()" style="'+bt+';background:var(--red);color:#fff;border:0">GRAVAR COM PROBLEMA</button> <button onclick="nfNao()" style="'+bt+';background:#fff;border:1px solid var(--line)">VOLTAR</button></div></div>';}
+  else{h+='<div><button id="nfDar" onclick="nfPedir()" style="'+bt+';background:var(--green);color:#fff;border:0">DAR ENTRADA COMO NASCIMENTO</button> <button id="nfComProb" onclick="nfProblema()" style="'+bt+';background:#fff;color:var(--red);border:2px solid var(--red)">COM PROBLEMA</button></div>';}
+ }
+ if(la.length){var tot=(D.nascFoto&&D.nascFoto.lancadosTotal)||la.length;h+='<div id="nfLancados" style="border-top:1px solid var(--line);padding-top:8px"><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px">NASCIMENTOS COM FOTO JÁ LANÇADOS ('+tot+')'+(tot>la.length?(' — OS ÚLTIMOS '+la.length):'')+'</div><div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px"><table style="margin:0"><tr><th>Data</th><th>Lote</th><th>Chip</th><th>Sexo</th><th>Peso</th><th>Conferido por</th><th>Foto</th></tr>';for(var k=0;k<la.length;k++){var x=la[k];h+='<tr><td>'+dt(x.data)+'</td><td>'+esc(x.codigo||"")+'</td><td>'+esc(x.chip||"")+'</td><td>'+esc(x.sexo||"")+'</td><td>'+((x.peso!=null&&x.peso!=="")?(esc(relKg(Number(x.peso)))+" KG"):"—")+'</td><td>'+esc(x.lancadoPor||"")+'<div style="font-size:11px;color:var(--muted)">'+esc(edQuando(x.lancadoEm))+'</div></td><td>'+(x.temFoto?('<a href="'+esc(nfFoto(x.id,"chip"))+'" target="_blank" rel="noopener" style="color:var(--green);font-weight:700">VER FOTO</a>'):"—")+'</td></tr>';}h+='</table></div></div>';}
+ return h+'</div>';
+}
 function _brToYmd(v){v=(v||"").trim();var p=v.split("/");return (p.length===3)?(p[2]+"-"+("0"+p[1]).slice(-2)+"-"+("0"+p[0]).slice(-2)):v;}
 function _addDias(ymd,n){if(!ymd)return "";var p=String(ymd).split("-");if(p.length!==3)return "";var d=new Date(Date.UTC(+p[0],+p[1]-1,+p[2]));if(isNaN(d.getTime()))return "";d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
 function celIatf(feito,previsto){if(feito)return '<span style="color:var(--green);font-weight:700">'+dt(feito)+'</span>';if(previsto)return '<span style="color:var(--red);font-weight:700">'+dt(previsto)+'</span>';return '<span style="color:var(--red)">—</span>';}
@@ -308,6 +365,7 @@ function gpHistBox(){
    h+='<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px"><div style="font-weight:700;color:var(--green)">ANIMAL '+a.n+' DE '+an.length+(a.noRebanho?' — ESTÁ NO REBANHO':(a.saida?' — JÁ SAIU':(a.semSaida?' — SAÍDA NÃO REGISTRADA (O CHIP PASSOU PARA OUTRO ANIMAL)':'')))+(det.length?(' <span style="color:var(--muted);font-weight:600">('+det.join(" • ")+')</span>'):"")+'</div>';
    h+='<div style="font-size:13px;margin-top:2px">'+(a.nasceu?"NASCIMENTO":"ENTRADA")+': <b>'+(a.entrada?dt(a.entrada):"SEM REGISTRO")+'</b>'+(a.loteEntrada?(" (LOTE "+esc(a.loteEntrada)+(a.motivoEntrada&&!a.nasceu?(", "+esc(a.motivoEntrada)):"")+")"):"")+(a.pesoEntrada!=null?(" — "+gpNum(a.pesoEntrada,1)+" KG"):"")+' &nbsp;•&nbsp; SAÍDA: <b>'+(a.saida?dt(a.saida):"—")+'</b>'+(a.saida&&a.loteSaida?(" (LOTE "+esc(a.loteSaida)+(a.motivoSaida?(", "+esc(a.motivoSaida)):"")+")"):"")+(a.saida&&a.pesoSaida!=null?(" — "+gpNum(a.pesoSaida,1)+" KG"):"")+'</div>';
    var ps=a.pesagens||[];if(ps.length){h+='<div style="font-size:13px;margin-top:4px">PESAGENS ('+ps.length+'): ';for(var k=0;k<ps.length;k++)h+=(k?" &nbsp;•&nbsp; ":"")+'<span style="white-space:nowrap">'+dt(ps[k].d)+': <b>'+gpNum(ps[k].p,1)+' KG</b></span>';h+='</div>';}else h+='<div style="font-size:13px;margin-top:4px;color:var(--muted)">SEM PESAGEM GUARDADA NO CURRAL.</div>';
+   if(a.fotoNasc||a.mae)h+='<div style="font-size:13px;margin-top:4px">'+(a.fotoNasc?('<a data-foto-nasc="1" href="'+esc(nfFoto(a.fotoNasc,"chip"))+'" target="_blank" rel="noopener" style="color:var(--green);font-weight:700">VER A FOTO DO CHIP (TIRADA NO NASCIMENTO)</a>'):'')+(a.mae?((a.fotoNasc?' &nbsp;•&nbsp; ':'')+'MÃE: <b>'+esc(a.mae)+'</b>'):'')+'</div>';
    h+='</div>';}
   var dp=j.depoisDaSaida||[];if(dp.length){h+='<div style="margin-top:6px;font-size:13px;color:var(--red);font-weight:700">PESAGENS DEPOIS DA ÚLTIMA SAÍDA DO CHIP (SEM ANIMAL): ';for(var q=0;q<dp.length;q++)h+=(q?" • ":"")+dt(dp[q].d)+": "+gpNum(dp[q].p,1)+" KG";h+='</div>';}}
  return h+'</div>';
@@ -340,12 +398,12 @@ function render(){
  var _hd=document.querySelector("header");if(_hd)_hd.style.display=_soLeitura?"none":"";
  var _tpTabs=document.getElementById("tabs");if(_tpTabs)_tpTabs.style.display=_soLeitura?"none":"";
  var t=document.getElementById("tabs");t.innerHTML="";
- MENUS.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1];b.onclick=function(){atual=m[0];render();};t.appendChild(b);});
+ MENUS.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1]+((m[0]==="nascimento"&&nfItens().length)?(" ("+nfItens().length+")"):"");b.onclick=function(){atual=m[0];render();};t.appendChild(b);});
  var tb=document.getElementById("tabsbot");if(tb){tb.innerHTML="";MENUS_BOT.forEach(function(m){var b=document.createElement("button");b.className="tab"+(m[0]===atual?" on":"");b.textContent=m[1];b.onclick=function(){atual=m[0];render();window.scrollTo(0,0);};tb.appendChild(b);});}
  var c=document.getElementById("conteudo");var an=animaisArr();var h="";
  if(atual==="entrada"){var EL=(D.entradasLotes||[]);if(EL.length){var elf=EL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totQ=EL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=(window.__loteEdit&&window.__loteEdit.fonte==="entrada"?formEditLote():"")+filtrosBar()+cardsMini([["Lotes",EL.length],["Animais",totQ]])+tabela(["Código","Data","Motivo","Qtde","Ações"],elf.map(function(l){return [esc(l.codigo),dt(l.data),esc(l.motivo||""),(Number(l.qtd)||0),acoesLote("entrada",String(l.codigo))];}));}else{var at=filtroCodigo(an.filter(function(a){return a.entrada&&!a.saida;}));var ge=agruparCodigo(at,"entrada");h=filtrosBar()+cardsMini([["Animais ativos",at.length],["Lotes",ge.length]])+tabela(["Código","Data","Motivo","Comprador","Raça","Responsável","Qtde","Peso total"],ge.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.motivo||""),esc(g.comprador||""),esc(g.raca||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}}
  else if(atual==="saida"){var SL=(D.saidasLotes||[]);if(SL.length){var slf=SL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totS=SL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=(window.__loteEdit&&window.__loteEdit.fonte==="saida"?formEditLote():"")+filtrosBar()+sdCards([["Lotes",SL.length],["Animais",totS]])+tabela(["Código","Data","Motivo","Cliente","Responsável","Qtde","Peso total","Sem chip","Ações"],slf.map(function(l){return [esc(l.codigo),dt(l.data),slMotivo(l),esc(l.comprador||""),esc(l.responsavel||""),(Number(l.qtd)||0),slPeso(l),slSemChip(l),acoesLote("saida",String(l.codigo))];}));}else{var sa=filtroCodigo(an.filter(function(a){return a.saida;}));var gs=agruparCodigo(sa,"saida");h=filtrosBar()+sdCards([["Saídas",sa.length],["Lotes",gs.length]])+tabela(["Código","Data","Comprador","Responsável","Qtde","Peso total"],gs.map(function(g){return [esc(g.codigo),dt(g.data),esc(g.comprador||""),esc(g.responsavel||""),g.qtde,kg(g.total)];}));}}
- else if(atual==="nascimento"){var NL=(D.nascimentosLotes||[]);if(NL.length){var nlf=NL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totN=NL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=(window.__loteEdit&&window.__loteEdit.fonte==="nascimento"?formEditLote():"")+filtrosBar()+cardsMini([["Lotes",NL.length],["Nascidos",totN]])+tabela(["Código","Data","Qtde","Ações"],nlf.map(function(l){return [esc(l.codigo),dt(l.data),(Number(l.qtd)||0),acoesLote("nascimento",String(l.codigo))];}));}else{var en=filtroCodigo(logDe("nascimento"));en.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});h=filtrosBar()+cardsMini([["Lançamentos",en.length]])+tabela(["Código","Data","Raça","Responsável","Qtde","Peso total"],en.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.raca||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0)];}));}}
+ else if(atual==="nascimento"){var NL=(D.nascimentosLotes||[]);if(NL.length){var nlf=NL.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totN=NL.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=(window.__loteEdit&&window.__loteEdit.fonte==="nascimento"?formEditLote():"")+filtrosBar()+cardsMini([["Lotes",NL.length],["Nascidos",totN]])+tabela(["Código","Data","Qtde","Ações"],nlf.map(function(l){return [esc(l.codigo),dt(l.data),(Number(l.qtd)||0),acoesLote("nascimento",String(l.codigo))];}));}else{var en=filtroCodigo(logDe("nascimento"));en.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});h=filtrosBar()+cardsMini([["Lançamentos",en.length]])+tabela(["Código","Data","Raça","Responsável","Qtde","Peso total"],en.map(function(e){return [esc(e.codigo||""),dt(e.data),esc(e.raca||""),esc(e.responsavel||""),e.n,kg(e.pesoTotal||0)];}));}h=nfBloco()+h;}
  else if(atual==="pesagem"){h=relatorioLog("pesagem");}
  else if(atual==="contagem"){h=relatorioLog("contagem");}
  else if(atual==="contagemsimples"){h=relatorioLog("contagemsimples");}
@@ -797,6 +855,121 @@ function adicionarChipsNaSaida(estado, l, novos, quem, agora) {
   return { ok: true, adicionados: novos.length };
 }
 
+// ===== NASCIMENTO COM FOTO (pedido de 30/12/2026) =====
+// No pasto o vaqueiro nao leva o bastao: o aplicativo manda o nascimento com a FOTO do chip (o numero escrito no brinco) no lugar
+// do chip lido. Cada bezerro fica numa lista "PARA CONFERIR" (estado.nascFoto). No computador a Gessica olha a foto, digita o numero
+// do chip e da a entrada como NASCIMENTO; ou marca COM PROBLEMA, com a observacao. Enquanto nao e conferido o bezerro NAO entra no
+// rebanho. As fotos ficam guardadas a parte (uma chave por foto) e continuam guardadas depois do lancamento, ligadas ao animal.
+const NF_FOTO_MAX = 1500000;   // tamanho maximo de cada foto (o aplicativo ja diminui antes de mandar)
+function nfFotoBytes(b64) {
+  if (typeof b64 !== "string" || b64.length < 100 || b64.length > NF_FOTO_MAX * 1.4) return null;
+  let bin;
+  try { bin = atob(b64.replace(/\s+/g, "")); } catch { return null; }
+  if (bin.length < 100 || bin.length > NF_FOTO_MAX || bin.charCodeAt(0) !== 0xFF || bin.charCodeAt(1) !== 0xD8) return null;   // so JPEG
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+function dataDeVerdade(s) {
+  if (!dataValida(s)) return false;
+  const d = new Date(s + "T00:00:00Z");
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+const nfChaveFoto = (fazenda, id, qual) => "foto:" + fazenda + ":" + id + ":" + (qual === "mae" ? "mae" : "chip");
+const nfIdLimpo = (v) => String(v == null ? "" : v).replace(/[^A-Za-z0-9-]/g, "").slice(0, 80);
+// O aplicativo mandou (pelo /manejo, tipo "nascimento_foto"): guarda as fotos e poe cada bezerro na lista PARA CONFERIR.
+async function receberNascimentoFoto(env, fazenda, estado, body, envioId) {
+  const lista = Array.isArray(body.animais) ? body.animais : [];
+  if (!lista.length) return { erro: "NENHUM NASCIMENTO" };
+  if (lista.length > 30) return { erro: "NASCIMENTOS DEMAIS NUM ENVIO SÓ" };
+  const data = String(body.data || "").trim();
+  if (!dataDeVerdade(data)) return { erro: "DATA INVÁLIDA" };
+  const up = (v, n) => String(v == null ? "" : v).trim().toUpperCase().slice(0, n);
+  const base = nfIdLimpo(envioId) || crypto.randomUUID();
+  if (!Array.isArray(estado.nascFoto)) estado.nascFoto = [];
+  const agora = new Date().toISOString();
+  for (let i = 0; i < lista.length; i++) {
+    const a = lista[i] || {};
+    const id = base + "-" + i;
+    const fotoChip = nfFotoBytes(a.fotoChip), fotoMae = nfFotoBytes(a.fotoMae);
+    if (fotoChip) await env.SYNC.put(nfChaveFoto(fazenda, id, "chip"), fotoChip);
+    if (fotoMae) await env.SYNC.put(nfChaveFoto(fazenda, id, "mae"), fotoMae);
+    const sx = String(a.sexo || "").trim().toLowerCase();
+    estado.nascFoto.push({
+      id, recebido: agora, registradoEm: String(body.registradoEm || "").slice(0, 25), data,
+      codigo: up(body.codigo, 20), raca: up(body.raca, 60), peso: pesoValido(a.peso),
+      sexo: sx.startsWith("m") ? "MACHO" : sx.startsWith("f") ? "FÊMEA" : "",
+      responsavel: up(body.responsavel, 60), obs: up(body.observacao, 200),
+      temFoto: !!fotoChip, temFotoMae: !!fotoMae, status: "conferir",
+    });
+  }
+  // a lista nao cresce sem fim: dos JA LANCADOS ficam os 3000 mais novos (a foto e o animal continuam guardados)
+  const lancados = estado.nascFoto.filter((x) => x && x.status === "lancado");
+  if (lancados.length > 3000) {
+    const fora = new Set(lancados.sort((x, y) => String(x.lancadoEm).localeCompare(String(y.lancadoEm))).slice(0, lancados.length - 3000).map((x) => x.id));
+    estado.nascFoto = estado.nascFoto.filter((x) => !fora.has(x.id));
+  }
+  return { n: lista.length };
+}
+// O que a tela mostra: os que faltam conferir (os mais antigos primeiro; os COM PROBLEMA por ultimo) e os ultimos ja lancados.
+function nascFotoResumo(estado) {
+  const todos = (Array.isArray(estado.nascFoto) ? estado.nascFoto : []).filter(Boolean);
+  const conferir = todos.filter((x) => x.status !== "lancado")
+    .sort((a, b) => (a.status === "problema" ? 1 : 0) - (b.status === "problema" ? 1 : 0) || String(a.recebido).localeCompare(String(b.recebido)));
+  const lancados = todos.filter((x) => x.status === "lancado").sort((a, b) => String(b.lancadoEm).localeCompare(String(a.lancadoEm))).slice(0, 30);
+  return { conferir, lancados, lancadosTotal: todos.length - conferir.length };
+}
+// DAR ENTRADA COMO NASCIMENTO: o numero do chip foi digitado olhando a foto. O chip tem 15 numeros e NAO pode existir no Curral
+// (o mesmo chip nunca entra duas vezes). Cria o nascimento como o NASCIMENTO do aplicativo cria (o bezerro entra no rebanho, no lote,
+// com raca, peso e a pesagem do dia), com o sexo e a data de nascimento no formato do resto do Curral, e liga a foto ao animal.
+function lancarNascimentoFoto(estado, body) {
+  const it = (Array.isArray(estado.nascFoto) ? estado.nascFoto : []).filter((x) => x && x.id === String(body.id || ""))[0];
+  if (!it) return { erro: "NASCIMENTO NÃO ENCONTRADO NA LISTA", status: 404 };
+  if (it.status === "lancado") return { erro: "ESTE NASCIMENTO JÁ FOI LANÇADO" + (it.chip ? " (CHIP " + it.chip + ")" : "") };
+  const br = (d) => String(d).split("-").reverse().join("/");
+  const tem = (c) => !!estado.animais && Object.prototype.hasOwnProperty.call(estado.animais, c);
+  const chip = String(body.chip == null ? "" : body.chip).replace(/\D/g, "");
+  if (chip.length !== 15) return { erro: "O CHIP TEM QUE TER 15 NÚMEROS" };
+  if (tem(chip)) {
+    const r = estado.animais[chip] || {};
+    return { erro: "ESTE CHIP JÁ EXISTE NO CURRAL", detalhes: [r.saida ? "JÁ DEU SAÍDA EM " + br(r.saida) : "O ANIMAL ESTÁ ATIVO", "O MESMO CHIP NÃO ENTRA DUAS VEZES"] };
+  }
+  if (estado.historico && Object.prototype.hasOwnProperty.call(estado.historico, chip)) return { erro: "ESTE CHIP JÁ EXISTE NO CURRAL", detalhes: ["O MESMO CHIP NÃO ENTRA DUAS VEZES"] };
+  const chipMae = String(body.chipMae == null ? "" : body.chipMae).replace(/\D/g, "");
+  if (chipMae) {
+    if (chipMae === chip) return { erro: "A MÃE E O BEZERRO NÃO PODEM TER O MESMO CHIP" };
+    if (!tem(chipMae)) return { erro: "O CHIP DA MÃE NÃO EXISTE NO CURRAL", detalhes: ["CONFIRA O NÚMERO OU DEIXE EM BRANCO"] };
+  }
+  if (!dataDeVerdade(String(it.data || ""))) return { erro: "ESTE NASCIMENTO ESTÁ SEM DATA VÁLIDA", detalhes: ["MARQUE COM PROBLEMA"] };
+  const quem = String(body.usuario == null ? "" : body.usuario).trim().toUpperCase().slice(0, 60) || "NÃO INFORMADO";
+  const agora = new Date().toISOString();
+  const animal = { chip, sexo: it.sexo };
+  if (it.peso != null) animal.peso = it.peso;
+  aplicarManejo(estado, { tipo: "nascimento", data: it.data, codigo: it.codigo, observacao: it.obs, responsavel: it.responsavel, raca: it.raca, animais: [animal] });
+  const r = estado.animais[chip];
+  r.nasc = it.data;
+  r.fotoNasc = it.id;
+  if (chipMae) r.mae = chipMae;
+  if (!Array.isArray(estado.log)) estado.log = [];
+  estado.log.push({ tipo: "nascimento", lote: "", data: it.data, codigo: it.codigo, motivo: "", responsavel: it.responsavel, comprador: "", raca: it.raca,
+    pesoTotal: it.peso != null ? it.peso : 0, n: 1, ts: agora, origem: "foto" });
+  if (estado.log.length > 1000) estado.log = estado.log.slice(-1000);
+  it.status = "lancado"; it.chip = chip; it.chipMae = chipMae; it.lancadoPor = quem; it.lancadoEm = agora;
+  return { ok: true, chip };
+}
+// COM PROBLEMA (foto ruim, falta dado): fica na lista, marcado, com a observacao. Da para lancar depois, se resolver.
+function problemaNascimentoFoto(estado, body) {
+  const it = (Array.isArray(estado.nascFoto) ? estado.nascFoto : []).filter((x) => x && x.id === String(body.id || ""))[0];
+  if (!it) return { erro: "NASCIMENTO NÃO ENCONTRADO NA LISTA", status: 404 };
+  if (it.status === "lancado") return { erro: "ESTE NASCIMENTO JÁ FOI LANÇADO" + (it.chip ? " (CHIP " + it.chip + ")" : "") };
+  const obs = String(body.obs == null ? "" : body.obs).trim().toUpperCase().slice(0, 300);
+  if (obs.length < 3) return { erro: "ESCREVA O PROBLEMA NA OBSERVAÇÃO" };
+  it.status = "problema"; it.problemaObs = obs;
+  it.problemaPor = String(body.usuario == null ? "" : body.usuario).trim().toUpperCase().slice(0, 60) || "NÃO INFORMADO";
+  it.problemaEm = new Date().toISOString();
+  return { ok: true };
+}
+
 function pesoMaiorQueZero(v) {
   const p = parseFloat(String(v).replace(",", "."));
   return !isNaN(p) && p > 0;
@@ -1010,7 +1183,7 @@ function historicoDoChip(estado, chip) {
       const f = x.ficha || {};
       return { n: i + 1, entrada: x.entrada, loteEntrada: x.loteEntrada, motivoEntrada: x.motivoEntrada, nasceu: x.nasceu, pesoEntrada: x.pesoEntrada,
         saida: x.saida, loteSaida: x.loteSaida, motivoSaida: x.motivoSaida, pesoSaida: x.pesoSaida, noRebanho: !x.saida && info.atual === x, semSaida: !!x.semSaida, ate: x.ate || "",
-        sexo: f.sexo || "", raca: f.raca || "", nasc: f.nasc || "", pesagens: x.pesagens };
+        sexo: f.sexo || "", raca: f.raca || "", nasc: f.nasc || "", pesagens: x.pesagens, fotoNasc: f.fotoNasc || "", mae: f.mae || "" };
     }),
     depoisDaSaida: info.depoisDaSaida,
   };
@@ -1202,6 +1375,7 @@ export default {
         manejosLotes: (estado.manejosLotes || []).map(loteResumo),
         alertas: calcularAlertas(estado),
         chips: chipsAtivos(estado),
+        nascFoto: nascFotoResumo(estado),
       });
     }
 
@@ -1501,6 +1675,27 @@ export default {
       return json(Object.assign({ ok: true }, h));
     }
 
+    // NASCIMENTO COM FOTO: a foto guardada (do chip do bezerro ou do chip da mae)
+    if (request.method === "GET" && url.pathname === "/curral/nasc-foto-imagem") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const id = nfIdLimpo(url.searchParams.get("id"));
+      const foto = id ? await env.SYNC.get(nfChaveFoto(fazendaDe(url, null), id, url.searchParams.get("qual")), "arrayBuffer") : null;
+      if (!foto) return json({ erro: "foto não encontrada" }, 404);
+      return new Response(foto, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } });
+    }
+    // NASCIMENTO COM FOTO: a conferencia no computador (DAR ENTRADA COMO NASCIMENTO ou COM PROBLEMA)
+    if (request.method === "POST" && (url.pathname === "/curral/nasc-foto-lancar" || url.pathname === "/curral/nasc-foto-problema")) {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      let body;
+      try { body = await request.json(); } catch { return json({ erro: "json inválido" }, 400); }
+      const fazenda = fazendaDe(url, body);
+      const estado = await carregar(env, fazenda);
+      const r = url.pathname === "/curral/nasc-foto-lancar" ? lancarNascimentoFoto(estado, body || {}) : problemaNascimentoFoto(estado, body || {});
+      if (!r.ok) { const status = r.status || 400; delete r.status; return json(r, status); }
+      await salvar(env, fazenda, estado);
+      return json(r);
+    }
+
     // DAR SAÍDA pelo computador (botão da aba SAÍDA): chip digitado, só aceita chip ATIVO.
     if (request.method === "POST" && url.pathname === "/curral/saida-nova") {
       if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
@@ -1572,6 +1767,17 @@ export default {
             const jaLote = (Array.isArray(estado.saidasLotes) ? estado.saidasLotes : []).filter((l) => l && l.envioId === envioId)[0];
             return json(Object.assign({ ok: true, repetido: true, alertas: calcularAlertas(estado) }, jaLote ? { codigo: String(jaLote.codigo) } : {}));
           }
+        }
+        // NASCIMENTO COM FOTO (30/12/2026): nao entra no rebanho agora. Guarda as fotos e poe na lista PARA CONFERIR.
+        if (body.tipo === "nascimento_foto") {
+          const r = await receberNascimentoFoto(env, fazenda, estado, body, envioId);
+          if (r.erro) return json(r, 400);
+          if (envioId) {
+            estado.envios.push(envioId);
+            if (estado.envios.length > 500) estado.envios = estado.envios.slice(-500);
+          }
+          await salvar(env, fazenda, estado);
+          return json({ ok: true, recebidos: r.n });
         }
         // SAIDA do aplicativo: o numero do lote e dado pelo SERVIDOR, com a letra T na frente (T06, T07...), pra nao pegar um
         // numero que o GerBov ainda vai usar. O numero que o aplicativo mandou (02, 03...) fica guardado em codigoApp.

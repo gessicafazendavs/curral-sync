@@ -1,0 +1,35 @@
+# Confere, no ar, o NASCIMENTO COM FOTO do Curral (lista PARA CONFERIR e tela de conferencia).
+# Este repositorio e aberto: aqui so aparecem SIM/NAO e CONTAGENS, nunca chip, nome, foto ou outro dado.
+# So le: nao manda nem muda nada.
+name: Confere o nascimento com foto (so sim/nao e contagens)
+on:
+  workflow_dispatch:
+jobs:
+  confere:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Le e confere (so sim/nao e contagens)
+        run: |
+          set -u
+          cat > confere.js <<'JS'
+          const B = "https://curral-sync.gessicafazendavs.workers.dev";
+          (async () => {
+            const tela = await (await fetch(B + "/aplicativo")).text();
+            const tem = (t) => (tela.includes(t) ? "SIM" : "NAO");
+            console.log("tela publicada: quadro NASCIMENTOS COM FOTO PARA CONFERIR: " + tem("function nfBloco(") + " | DAR ENTRADA COMO NASCIMENTO: " + tem("DAR ENTRADA COMO NASCIMENTO") + " | COM PROBLEMA: " + tem("function nfProblemaGravar(") + " | COMPLETAR os 8 do brinco: " + tem("function nfCompletar(") + " | ADICIONAR CHIP no EDITAR LOTE continua: " + tem("function edAdicionar("));
+            const r = await fetch(B + "/curral/dados?fazenda=VS"); const d = await r.json();
+            const nf = d.nascFoto || null;
+            console.log("dados da tela: resposta " + r.status + " | lista PARA CONFERIR existe: " + (nf ? "SIM" : "NAO") + (nf ? " | para conferir: " + (nf.conferir || []).length + " (com problema: " + (nf.conferir || []).filter((x) => x.status === "problema").length + ") | ja lancados: " + (nf.lancadosTotal || 0) : ""));
+            console.log("rebanho: cadastrados " + Object.keys(d.animais || {}).length + " | ativos " + (d.chips || []).length + " | lotes de entrada " + (d.entradasLotes || []).length + " | de saida " + (d.saidasLotes || []).length + " | de nascimento " + (d.nascimentosLotes || []).length);
+            const semChave = await fetch(B + "/manejo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tipo: "nascimento_foto", data: "2026-01-01", animais: [] }) });
+            console.log("envio do aplicativo SEM a chave: resposta " + semChave.status + " (401 = recusado, como tem que ser)");
+            const semFoto = await fetch(B + "/curral/nasc-foto-imagem?fazenda=VS&id=nao-existe&qual=chip");
+            console.log("foto que nao existe: resposta " + semFoto.status + " (404 = certo)");
+            const lancar = await fetch(B + "/curral/nasc-foto-lancar?fazenda=VS", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "nao-existe", chip: "000000000000000", usuario: "CONFERENCIA" }) });
+            console.log("dar entrada num nascimento que nao existe: resposta " + lancar.status + " (404 = certo, nada muda)");
+            const d2 = await (await fetch(B + "/curral/dados?fazenda=VS")).json();
+            console.log("depois da conferencia: cadastrados " + Object.keys(d2.animais || {}).length + " | ativos " + (d2.chips || []).length + " | para conferir " + ((d2.nascFoto || {}).conferir || []).length + " (tem que ser igual ao de cima)");
+          })().catch((e) => { console.log("falhou: " + String(e && e.message ? e.message : e).replace(/\d{6,}/g, "(numero)")); process.exit(1); });
+          JS
+          node confere.js
+          rm -f confere.js
