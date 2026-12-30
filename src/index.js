@@ -75,7 +75,7 @@ function apagarTudo(){
   if(!confirm("Tem certeza? Isso apaga TODOS os lançamentos do curral e NÃO tem como desfazer."))return;
   fetch("/curral/zerar"+location.search,{method:"POST",headers:{"Authorization":"Bearer "+t}}).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){alert("Curral zerado. Começando do zero.");carregar();}else{alert("Falha: "+((j&&j.erro)||"token inválido"));}}).catch(function(){alert("Falha ao apagar.");});
 }
-var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM DE ROTINA"],["contagem","CONTAGEM PARA INDEA"],["contagemsimples","CONTAGEM SIMPLES"],["manejo","MANEJO"],["estoque","TOTAL DE ANIMAIS"],["gmd","GMD"]];
+var MENUS=[["entrada","ENTRADA"],["saida","SAÍDA"],["nascimento","NASCIMENTO"],["pesagem","PESAGEM DE ROTINA"],["contagem","CONTAGEM PARA INDEA"],["contagemsimples","CONTAGEM SIMPLES"],["manejo","MANEJO"],["estoque","TOTAL DE ANIMAIS"],["gmd","GMD"],["ganho","GANHO 6 MESES"]];
 var MENUS_BOT=[["cadastros","CADASTROS"],["iatf","IATF"],["confinamento","CONFINAMENTO"],["embrioes","EMBRIÕES"]];
 function voltarSistemas(e){if(e)e.preventDefault();if(history.length>1)history.back();else location.href="https://fazenda-vs.gessicafazendavs.workers.dev";}
 var atual=((/[?&]tab=([a-z]+)/.exec(location.search)||[])[1])||"entrada";
@@ -89,9 +89,9 @@ function faixaIdade(ymd){if(!ymd)return"—";var d=new Date(String(ymd)+"T00:00:
 var FAIXAS=["0 a 4 meses","5 a 12 meses","13 a 24 meses","25 a 36 meses","acima de 36 meses"];
 function cardsFaixa(arr){var fd={};FAIXAS.forEach(function(f){fd[f]=0;});arr.forEach(function(a){var f=faixaIdade(a.nasc);if(fd[f]!=null)fd[f]++;});return cardsMini(FAIXAS.map(function(f){return [f,fd[f]];}));}
 var FAIXAS_CURTO=["0 a 4","5 a 12","13 a 24","25 a 36","+36"];
-function tabelaFaixaSexo(arr){var c={"MACHO":{},"FÊMEA":{},"TOTAL":{}};["MACHO","FÊMEA","TOTAL"].forEach(function(s){FAIXAS.forEach(function(f){c[s][f]=0;});c[s].T=0;});arr.forEach(function(a){var f=faixaIdade(a.nasc);if(FAIXAS.indexOf(f)<0)return;var s=(a.sexo==="FÊMEA")?"FÊMEA":(a.sexo==="MACHO"?"MACHO":null);if(!s)return;c[s][f]++;c[s].T++;c.TOTAL[f]++;c.TOTAL.T++;});var cols=["SEXO"].concat(FAIXAS_CURTO).concat(["TOTAL"]);var linhas=["MACHO","FÊMEA","TOTAL"].map(function(s){return [s].concat(FAIXAS.map(function(f){return c[s][f];})).concat([c[s].T]);});return tabela(cols,linhas);}
+function tabelaFaixaSexo(arr){var c={"MACHO":{},"FÊMEA":{},"TOTAL":{}};["MACHO","FÊMEA","TOTAL"].forEach(function(s){FAIXAS.forEach(function(f){c[s][f]=0;});c[s].T=0;c[s].SN=0;});arr.forEach(function(a){var f=faixaIdade(a.nasc);var s=(a.sexo==="FÊMEA")?"FÊMEA":(a.sexo==="MACHO"?"MACHO":null);if(!s)return;if(FAIXAS.indexOf(f)<0){c[s].SN++;c[s].T++;c.TOTAL.SN++;c.TOTAL.T++;return;}c[s][f]++;c[s].T++;c.TOTAL[f]++;c.TOTAL.T++;});var sn=c.TOTAL.SN>0;var cols=["SEXO"].concat(FAIXAS_CURTO).concat(sn?["SEM DATA DE NASC."]:[]).concat(["TOTAL"]);var linhas=["MACHO","FÊMEA","TOTAL"].map(function(s){return [s].concat(FAIXAS.map(function(f){return c[s][f];})).concat(sn?[c[s].SN]:[]).concat([c[s].T]);});return tabela(cols,linhas);}
 function filtroCodigo(arr){var q=(window.__buscaCodigo||"").trim();if(!q)return arr;return arr.filter(function(a){return String(a.codigo||"").indexOf(q)>=0;});}
-function numCodigo(c){var n=parseInt(String(c||"").replace(/\D/g,""),10);return isNaN(n)?-1:n;}
+function numCodigo(c){var n=parseInt(String(c||"").replace(/[^0-9]/g,""),10);return isNaN(n)?-1:n;}
 function agruparCodigo(arr,campoData){var m={};arr.forEach(function(a){var c=a.codigo||"(sem código)";if(!m[c])m[c]={codigo:c,data:"",qtde:0,total:0,motivo:"",responsavel:"",comprador:"",raca:""};m[c].qtde++;var p=parseFloat(String(a.peso).replace(",","."));if(!isNaN(p)&&p>0)m[c].total+=p;var d=a[campoData]||"";if(d>m[c].data)m[c].data=d;if(!m[c].motivo&&a.motivo)m[c].motivo=a.motivo;if(!m[c].responsavel&&a.responsavel)m[c].responsavel=a.responsavel;if(!m[c].comprador&&a.comprador)m[c].comprador=a.comprador;if(!m[c].raca&&a.raca)m[c].raca=a.raca;});var g=Object.keys(m).map(function(k){return m[k];});g.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});return g;}
 function tabela(cols,linhas){if(!linhas.length)return '<p class="empty">Nada lançado pelo app ainda.</p>';var h="<table><tr>";for(var i=0;i<cols.length;i++)h+="<th>"+cols[i]+"</th>";h+="</tr>";for(var j=0;j<linhas.length;j++){h+="<tr>";for(var k=0;k<linhas[j].length;k++)h+="<td>"+linhas[j][k]+"</td>";h+="</tr>";}return h+"</table>";}
 function logDe(tipo){return (D.log||[]).filter(function(e){return e.tipo===tipo;}).slice().reverse();}
@@ -100,7 +100,7 @@ function cardsMini(arr){var h='<div class="cards mini">';for(var i=0;i<arr.lengt
 function campoFiltro(id,label,val){return '<label>'+label+'<input id="'+id+'" value="'+esc(val||"")+'" oninput="aplicarFiltros()" placeholder="filtrar" style="width:112px"></label>';}
 function selSituacao(){var s=(window.__filtros&&window.__filtros.situacao)||"Ativos";var ops=["Ativos","Inativos","Todos"];var o="";for(var i=0;i<ops.length;i++)o+='<option'+(ops[i]===s?" selected":"")+'>'+ops[i]+'</option>';return '<label>Situação<select id="fSituacao" onchange="aplicarFiltros()" style="padding:6px">'+o+'</select></label>';}
 function filtrosBar(comSituacao){var f=window.__filtros||{};var de=(f.de!=null?f.de:(localStorage.getItem("filtroDe")||""));var hoje=new Date().toISOString().slice(0,10);var ate=(f.ate!=null&&f.ate!==""?f.ate:hoje);return '<div class="filtros">'+campoFiltro("fCodigo","Código",f.codigo)+campoFiltro("fMotivo","Motivo",f.motivo)+campoFiltro("fComprador","Comprador",f.comprador)+campoFiltro("fRaca","Raça",f.raca)+campoFiltro("fResp","Responsável",f.responsavel)+'<label>De<input type="date" id="fDe" value="'+esc(de)+'" oninput="aplicarFiltros()"></label><label>Até<input type="date" id="fAte" value="'+esc(ate)+'" oninput="aplicarFiltros()"></label>'+(comSituacao?selSituacao():"")+'</div>';}
-function aplicarFiltros(){var tb=document.querySelector("#conteudo table");if(!tb)return;var rows=tb.querySelectorAll("tr");if(!rows.length)return;var ths=rows[0].querySelectorAll("th");var idx={};for(var k=0;k<ths.length;k++)idx[(ths[k].textContent||"").trim().toUpperCase()]=k;if(idx["COMPRADOR"]==null&&idx["CLIENTE"]!=null)idx["COMPRADOR"]=idx["CLIENTE"];function gv(id){var e=document.getElementById(id);return e?(e.value||"").trim().toUpperCase():"";}var fc=gv("fCodigo"),fm=gv("fMotivo"),fco=gv("fComprador"),fr=gv("fRaca"),fre=gv("fResp");var de=document.getElementById("fDe"),ate=document.getElementById("fAte");de=de?de.value:"";ate=ate?ate.value:"";if(document.getElementById("fDe"))localStorage.setItem("filtroDe",de);var fsit=(document.getElementById("fSituacao")||{}).value||"";window.__filtros={codigo:fc,motivo:fm,comprador:fco,raca:fr,responsavel:fre,de:de,ate:ate,situacao:fsit};function cel(row,nome){var i=idx[nome];return i==null?"":((row.children[i]&&row.children[i].textContent)||"").toUpperCase();}function dataRow(row){var i=idx["DATA"];if(i==null)return null;var t=((row.children[i]&&row.children[i].textContent)||"").trim();var p=t.split("/");return (p.length===3&&p[2].length===4)?(p[2]+"-"+p[1]+"-"+p[0]):null;}var nBase=0,nVis=0,qtdeBase=0,ativoBase=0,inativoBase=0;var qi=idx["QTDE"],si=idx["SITUAÇÃO"];for(var r=1;r<rows.length;r++){var row=rows[r];var base=true;if(fc&&cel(row,"CÓDIGO").indexOf(fc)<0)base=false;if(base&&fm&&cel(row,"MOTIVO").indexOf(fm)<0)base=false;if(base&&fco&&cel(row,"COMPRADOR").indexOf(fco)<0)base=false;if(base&&fr&&cel(row,"RAÇA").indexOf(fr)<0)base=false;if(base&&fre&&cel(row,"RESPONSÁVEL").indexOf(fre)<0)base=false;if(base&&(de||ate)){var d=dataRow(row);if(d){if(de&&d<de)base=false;if(ate&&d>ate)base=false;}}var sv=si!=null?cel(row,"SITUAÇÃO").trim():"";if(base){nBase++;if(qi!=null){var v=parseInt((row.children[qi]&&row.children[qi].textContent)||"0",10);if(!isNaN(v))qtdeBase+=v;}if(sv==="ATIVO")ativoBase++;else if(sv==="INATIVO")inativoBase++;}var vis=base;if(vis&&fsit&&fsit!=="Todos"&&si!=null){if(fsit==="Ativos"&&sv!=="ATIVO")vis=false;if(fsit==="Inativos"&&sv!=="INATIVO")vis=false;}if(vis)nVis++;row.style.display=vis?"":"none";}var cds=document.querySelectorAll("#conteudo .cards .card");for(var c=0;c<cds.length;c++){var lab=((cds[c].querySelector("span")||{}).textContent||"").trim().toUpperCase();var st=cds[c].querySelector("strong");if(!st)continue;if(lab.indexOf("ANIMAIS ATIVOS")>=0)st.textContent=(qi!=null?qtdeBase:nBase);else if(lab==="ATIVOS")st.textContent=(si!=null?ativoBase:nBase);else if(lab.indexOf("INATIVOS")>=0)st.textContent=(si!=null?inativoBase:0);else if(lab==="TOTAL")st.textContent=(si!=null?nVis:nBase);else if(lab==="LOTES"||lab==="LANÇAMENTOS"||lab==="SAÍDAS"||lab==="PESADOS")st.textContent=nBase;}}
+function aplicarFiltros(){var tbs=document.querySelectorAll("#conteudo > table");var tb=tbs.length?tbs[tbs.length-1]:document.querySelector("#conteudo table");if(!tb)return;var rows=tb.querySelectorAll("tr");if(!rows.length)return;var ths=rows[0].querySelectorAll("th");var idx={};for(var k=0;k<ths.length;k++)idx[(ths[k].textContent||"").trim().toUpperCase()]=k;if(idx["COMPRADOR"]==null&&idx["CLIENTE"]!=null)idx["COMPRADOR"]=idx["CLIENTE"];function gv(id){var e=document.getElementById(id);return e?(e.value||"").trim().toUpperCase():"";}var fc=gv("fCodigo"),fm=gv("fMotivo"),fco=gv("fComprador"),fr=gv("fRaca"),fre=gv("fResp");var de=document.getElementById("fDe"),ate=document.getElementById("fAte");de=de?de.value:"";ate=ate?ate.value:"";if(document.getElementById("fDe"))localStorage.setItem("filtroDe",de);var fsit=(document.getElementById("fSituacao")||{}).value||"";window.__filtros={codigo:fc,motivo:fm,comprador:fco,raca:fr,responsavel:fre,de:de,ate:ate,situacao:fsit};function cel(row,nome){var i=idx[nome];return i==null?"":((row.children[i]&&row.children[i].textContent)||"").toUpperCase();}function dataRow(row){var i=idx["DATA"];if(i==null)return null;var t=((row.children[i]&&row.children[i].textContent)||"").trim();var p=t.split("/");return (p.length===3&&p[2].length===4)?(p[2]+"-"+p[1]+"-"+p[0]):null;}var nBase=0,nVis=0,qtdeBase=0,ativoBase=0,inativoBase=0;var qi=idx["QTDE"],si=idx["SITUAÇÃO"];for(var r=1;r<rows.length;r++){var row=rows[r];var base=true;if(fc&&cel(row,"CÓDIGO").indexOf(fc)<0)base=false;if(base&&fm&&cel(row,"MOTIVO").indexOf(fm)<0)base=false;if(base&&fco&&cel(row,"COMPRADOR").indexOf(fco)<0)base=false;if(base&&fr&&cel(row,"RAÇA").indexOf(fr)<0)base=false;if(base&&fre&&cel(row,"RESPONSÁVEL").indexOf(fre)<0)base=false;if(base&&(de||ate)){var d=dataRow(row);if(d){if(de&&d<de)base=false;if(ate&&d>ate)base=false;}}var sv=si!=null?cel(row,"SITUAÇÃO").trim():"";if(base){nBase++;if(qi!=null){var v=parseInt((row.children[qi]&&row.children[qi].textContent)||"0",10);if(!isNaN(v))qtdeBase+=v;}if(sv==="ATIVO")ativoBase++;else if(sv==="INATIVO")inativoBase++;}var vis=base;if(vis&&fsit&&fsit!=="Todos"&&si!=null){if(fsit==="Ativos"&&sv!=="ATIVO")vis=false;if(fsit==="Inativos"&&sv!=="INATIVO")vis=false;}if(vis)nVis++;row.style.display=vis?"":"none";}var cds=document.querySelectorAll("#conteudo .cards .card");for(var c=0;c<cds.length;c++){var lab=((cds[c].querySelector("span")||{}).textContent||"").trim().toUpperCase();var st=cds[c].querySelector("strong");if(!st)continue;if(lab.indexOf("ANIMAIS ATIVOS")>=0)st.textContent=(qi!=null?qtdeBase:nBase);else if(lab==="ATIVOS")st.textContent=(si!=null?ativoBase:nBase);else if(lab.indexOf("INATIVOS")>=0)st.textContent=(si!=null?inativoBase:0);else if(lab==="TOTAL")st.textContent=(si!=null?nVis:nBase);else if(lab==="LOTES"||lab==="LANÇAMENTOS"||lab==="SAÍDAS"||lab==="PESADOS")st.textContent=nBase;}}
 function buscaBox(){return '<div style="margin:8px 0"><input placeholder="Buscar por código e tecla Enter" value="'+esc(window.__buscaCodigo||"")+'" onchange="window.__buscaCodigo=this.value;render();" style="padding:8px;width:220px">'+(window.__buscaCodigo?' <button onclick="limparBusca()">limpar</button>':'')+'</div>';}
 function limparBusca(){window.__buscaCodigo="";render();}
 function formCadastro(){var tipos=["COMPRADOR","VENDEDOR","FORNECEDOR","RAÇA","OUTROS"];var ed=window.__editData||{};var resp=window.__editId?(ed.responsavel||""):(localStorage.getItem("cadResp")||"");var opts="";for(var i=0;i<tipos.length;i++){var sel=(ed.tipo===tipos[i])?" selected":"";opts+='<option value="'+tipos[i]+'"'+sel+'>'+tipos[i]+'</option>';}return '<div style="background:#fff;border:1px solid #ddd;border-radius:10px;padding:12px;margin:8px 0;display:grid;gap:8px;max-width:520px"><strong>'+(window.__editId?"Editar cadastro":"Novo cadastro")+'</strong><select id="cadTipo" style="padding:8px">'+opts+'</select><input id="cadNome" placeholder="Nome" value="'+esc(ed.nome||"")+'" style="padding:8px"><input id="cadDoc" placeholder="CPF / CNPJ" value="'+esc(ed.documento||"")+'" style="padding:8px"><input id="cadTel" placeholder="Telefone" value="'+esc(ed.telefone||"")+'" style="padding:8px"><input id="cadObs" placeholder="Observação" value="'+esc(ed.obs||"")+'" style="padding:8px"><input id="cadResp" placeholder="Responsável (seu nome)" value="'+esc(resp)+'" style="padding:8px"><button onclick="salvarCadastro()" style="padding:10px;background:#2E7D32;color:#fff;border:0;border-radius:8px;font-weight:700">'+(window.__editId?"Atualizar":"Salvar cadastro")+'</button>'+(window.__editId?'<button onclick="cancelarEdicao()" style="padding:8px">Cancelar edição</button>':'')+'<span id="cadMsg"></span></div>';}
@@ -205,8 +205,9 @@ function td(v){return "<td>"+esc(v==null?"":v)+"</td>";}
 function tdT(v){return "<td"+TXT+">"+esc(v==null?"":v)+"</td>";}
 function tdN(n,tag){tag=tag||"td";return n==null?("<"+tag+"></"+tag+">"):("<"+tag+" x:num='"+n+"' sdval='"+n+"' sdnum='1033;'>"+relKg(n)+"</"+tag+">");}
 var linhas="",n=0,soma=0,comPeso=0;
-(animais||[]).forEach(function(a){var chip=String((a&&a.chip)||"");var c=(D.animais||{})[chip]||{};var p=relNum(a&&a.peso);if(p==null&&fonte!=="contagemsimples")p=relPesoDoDia(chip,data);if(p!=null){soma+=p;comPeso++;}n++;var id=c.nasc?faixaIdade(c.nasc):String(c.idade||"");if(id==="—")id="";linhas+="<tr>"+td(n)+tdT(chip)+tdN(p)+tdT(dt(data))+td(c.sexo||"")+td(c.raca||"")+td(id)+"</tr>";});
-(semChip||[]).forEach(function(v){var p=relNum(v);if(p!=null){soma+=p;comPeso++;}n++;linhas+="<tr>"+td(n)+td("SEM CHIP")+tdN(p)+tdT(dt(data))+td("")+td("")+td("")+"</tr>";});
+var temTab=(animais||[]).some(function(a){return a&&relNum(a.pesoTablet)!=null;});var NC=temTab?8:7;
+(animais||[]).forEach(function(a){var chip=String((a&&a.chip)||"");var c=(D.animais||{})[chip]||{};var p=relNum(a&&a.peso);if(p==null&&fonte!=="contagemsimples")p=relPesoDoDia(chip,data);if(p!=null){soma+=p;comPeso++;}n++;var id=c.nasc?faixaIdade(c.nasc):String(c.idade||"");if(id==="—")id="";linhas+="<tr>"+td(n)+tdT(chip)+tdN(p)+(temTab?tdN(relNum(a&&a.pesoTablet)):"")+tdT(dt(data))+td(c.sexo||"")+td(c.raca||"")+td(id)+"</tr>";});
+(semChip||[]).forEach(function(v){var p=relNum(v);if(p!=null){soma+=p;comPeso++;}n++;linhas+="<tr>"+td(n)+td("SEM CHIP")+tdN(p)+(temTab?td(""):"")+tdT(dt(data))+td("")+td("")+td("")+"</tr>";});
 soma=Math.round(soma*100)/100;
 var cab=["FAZENDA VS — CURRAL","RELATÓRIO: "+nome+" — LOTE "+(r.codigo||""),"DATA: "+dt(data)];
 if(motivo)cab.push("MOTIVO: "+motivo);
@@ -216,11 +217,100 @@ cab.push("QUANTIDADE DO LOTE: "+qtd+"   •   ANIMAIS NESTA LISTA: "+n+((semChip
 cab.push("PESO TOTAL: "+(comPeso?(relKg(soma)+" KG"):"—")+((comPeso&&comPeso<n)?("   •   SEM PESO: "+(n-comPeso)):""));
 if(fonte==="manejo"){var mesmos=(D.manejosLotes||[]).filter(function(l){return l.data===r.data;});var sq=0;mesmos.forEach(function(l){sq+=Number(l.qtd)||0;});cab.push("ATENÇÃO: O SISTEMA GUARDA AS PESAGENS POR DIA, NÃO POR MANEJO. ESTA LISTA TRAZ AS PESAGENS GUARDADAS EM "+dt(data)+(mesmos.length>1?(" ("+mesmos.length+" MANEJOS NESSE DIA, "+sq+" ANIMAIS NO TOTAL)"):""));}
 if(isLog&&j&&j.semLista)cab.push("ATENÇÃO: ESTE LOTE FOI ENVIADO ANTES DE O SISTEMA GUARDAR A LISTA DE ANIMAIS. SÓ TEM A QUANTIDADE.");
+if(temTab)cab.push("A COLUNA PESO NO TABLET É O PESO QUE A BALANÇA PEGOU DO ANIMAL NO DIA (ESSE PESO TAMBÉM ESTÁ NA PESAGEM DO ANIMAL).");
 var h='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1">';
-for(var i=0;i<cab.length;i++)h+='<tr><td colspan="7" style="font-weight:bold'+(i<2?";font-size:14pt":"")+'">'+esc(cab[i])+'</td></tr>';
-h+='<tr><th>#</th><th>CHIP</th><th>PESO (KG)</th><th>DATA</th><th>SEXO</th><th>RAÇA</th><th>IDADE (HOJE)</th></tr>'+linhas;
-h+='<tr><th colspan="2">TOTAL: '+n+(n===1?" ANIMAL":" ANIMAIS")+'</th>'+tdN(comPeso?soma:null,"th")+'<th colspan="4"></th></tr></table></body></html>';
+for(var i=0;i<cab.length;i++)h+='<tr><td colspan="'+NC+'" style="font-weight:bold'+(i<2?";font-size:14pt":"")+'">'+esc(cab[i])+'</td></tr>';
+h+='<tr><th>#</th><th>CHIP</th><th>PESO (KG)</th>'+(temTab?'<th>PESO NO TABLET (KG)</th>':'')+'<th>DATA</th><th>SEXO</th><th>RAÇA</th><th>IDADE (HOJE)</th></tr>'+linhas;
+h+='<tr><th colspan="2">TOTAL: '+n+(n===1?" ANIMAL":" ANIMAIS")+'</th>'+tdN(comPeso?soma:null,"th")+'<th colspan="'+(NC-3)+'"></th></tr></table></body></html>';
 var blob=new Blob([String.fromCharCode(65279)+h],{type:"application/vnd.ms-excel"});var el=document.createElement("a");el.href=URL.createObjectURL(blob);el.download="curral-"+relArq(nome)+"-lote-"+relArq(r.codigo)+"-"+relArq(dt(data))+".xls";document.body.appendChild(el);el.click();setTimeout(function(){document.body.removeChild(el);URL.revokeObjectURL(el.href);},0);}
+/* GANHO DE PESO A CADA 6 MESES (aba GANHO 6 MESES). A conta vem pronta do servidor, por ANIMAL: o chip troca de animal a cada saida. */
+var GP={ini:"",fim:"",dados:null,carregando:false,erro:"",pedido:false,semEstranhas:false,chip:"",hist:null,histMsg:"",aberto:{}};
+var GP_CASOS={a:"A) PESADO NO INÍCIO E NO FIM",b:"B) PESADO NO INÍCIO E SAIU NO PERÍODO",c:"C) ENTROU NO PERÍODO E PESADO NO FIM",d:"D) ENTROU E SAIU NO PERÍODO"};
+var GP_COLS=["","ANIMAIS","GANHO (KG)","GANHO (@)","MÉDIA POR CABEÇA (KG)","GMD (KG/DIA)","PERDERAM PESO"];
+function gpMes(ym){var M=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];var p=String(ym||"").split("-");return p.length===2?((M[(+p[1])-1]||"?")+"/"+p[0]):"—";}
+function gpNum(v,casas){if(v==null||v===""||isNaN(v))return "—";var t;try{t=Number(v).toLocaleString("pt-BR",{minimumFractionDigits:casas,maximumFractionDigits:casas});}catch(e){var f=Math.pow(10,casas);t=String(Math.round(Number(v)*f)/f).replace(".",",");}if(/^-0(,0+)?$/.test(t))t=t.slice(1);return (Number(v)<0&&t.charAt(0)==="-")?('<span class="neg">'+t+'</span>'):t;}
+function gpQs(){return location.search||"?fazenda=VS";}
+function gpNumLote(t){var n=parseInt(String(t==null?"":t).replace(/[^0-9]/g,""),10);return isNaN(n)?-1:n;}
+function gpCarregar(ini,fim){GP.carregando=true;GP.pedido=true;GP.erro="";if(atual==="ganho")render();var u="/curral/ganho"+gpQs();if(ini&&fim)u+="&ini="+encodeURIComponent(ini)+"&fim="+encodeURIComponent(fim);fetch(u).then(function(r){return r.json();}).then(function(j){GP.carregando=false;if(j&&j.ok){GP.dados=j;GP.ini=j.ini;GP.fim=j.fim;}else{GP.erro=String((j&&j.erro)||"NÃO DEU PARA FAZER A CONTA");}if(atual==="ganho")render();}).catch(function(){GP.carregando=false;GP.erro="NÃO DEU PARA BUSCAR A CONTA. CONFIRA A INTERNET E TENTE DE NOVO";if(atual==="ganho")render();});}
+function gpCalcular(){var a=document.getElementById("gpIni"),b=document.getElementById("gpFim");if(!a||!b||GP.carregando)return;gpCarregar(a.value,b.value);}
+function gpPeriodo(i){var s=(GP.dados&&GP.dados.sugestoes)||[];if(s[i]&&!GP.carregando)gpCarregar(s[i][0],s[i][1]);}
+function gpEstranhas(el){GP.semEstranhas=!!(el&&el.checked);render();}
+/* a tela se refaz sozinha de tempos em tempos: guarda quais listas a pessoa deixou abertas, pra nao fecharem sozinhas */
+function gpAbre(el){if(el&&el.getAttribute)GP.aberto[el.getAttribute("data-gp")]=!!el.open;}
+function gpDet(nome,titulo,dentro){return '<details data-gp="'+nome+'" ontoggle="gpAbre(this)"'+(GP.aberto[nome]?" open":"")+' style="margin:14px 0 4px"><summary style="cursor:pointer;font-weight:700;color:var(--green)">'+titulo+'</summary>'+dentro+'</details>';}
+function gpLinhas(){var l=(GP.dados&&GP.dados.linhas)||[];return GP.semEstranhas?l.filter(function(r){return !r.estranha;}):l;}
+function gpSoma(rows){var o={n:0,kg:0,dias:0,perderam:0};for(var i=0;i<rows.length;i++){o.n++;o.kg+=rows[i].ganho;o.dias+=rows[i].dias;if(rows[i].ganho<0)o.perderam++;}return o;}
+function gpLinha(nome,o){return [nome,o.n,gpNum(o.kg,1),gpNum(o.kg/30,1),o.n?gpNum(o.kg/o.n,1):"—",o.dias>0?gpNum(o.kg/o.dias,3):"—",o.perderam];}
+function gpGrupo(rows,fn,ordem){var m={},ks=[];rows.forEach(function(r){var k=fn(r);if(!m[k]){m[k]=[];ks.push(k);}m[k].push(r);});ks.sort(ordem||function(a,b){return a.localeCompare(b);});return ks.map(function(k){return gpLinha(esc(k),gpSoma(m[k]));});}
+function gpCat(r){return r.sexo?(r.sexo+" — "+(r.faixa||"SEM DATA DE NASCIMENTO")):"SEM CADASTRO (ANIMAL ANTERIOR DO CHIP)";}
+function gpTabela(titulo,cols,linhas,vazio){var h=titulo?('<div style="font-weight:700;color:var(--green);margin:14px 0 4px">'+titulo+'</div>'):"";if(!linhas.length)return h+'<p class="empty" style="padding:8px">'+(vazio||"NADA NESTE PERÍODO.")+'</p>';h+='<div style="overflow:auto"><table class="gp"><tr>';for(var i=0;i<cols.length;i++)h+="<th"+(i?' style="text-align:right;white-space:nowrap"':"")+">"+cols[i]+"</th>";h+="</tr>";for(var j=0;j<linhas.length;j++){h+="<tr>";for(var k=0;k<linhas[j].length;k++)h+="<td"+(k?' style="text-align:right;white-space:nowrap"':"")+">"+linhas[j][k]+"</td>";h+="</tr>";}return h+"</table></div>";}
+function gpBotao(fn,txt,cor){return '<button onclick="'+fn+'" style="padding:8px 14px;background:'+(cor||"var(--green)")+';color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer;text-transform:uppercase">'+txt+'</button>';}
+function gpTela(){
+ var h='<h3 style="margin:8px 0">GANHO DE PESO A CADA 6 MESES</h3>';
+ if(!GP.pedido){setTimeout(function(){if(!GP.pedido)gpCarregar("","");},0);return h+'<p class="empty">FAZENDO A CONTA…</p>';}
+ if(GP.erro)h+='<div style="background:#fbeeec;color:var(--red);border:2px solid var(--red);border-radius:10px;padding:10px 14px;font-weight:700;margin:8px 0">'+esc(GP.erro)+'</div>';
+ var d=GP.dados;
+ if(!d)return h+(GP.carregando?'<p class="empty">FAZENDO A CONTA…</p>':gpBotao("gpCarregar(GP.ini,GP.fim)","TENTAR DE NOVO"));
+ var ms=(d.meses||[]).slice().reverse();
+ function ops(sel){var o="";for(var i=0;i<ms.length;i++)o+='<option value="'+esc(ms[i].mes)+'"'+(ms[i].mes===sel?" selected":"")+'>'+gpMes(ms[i].mes)+' — '+ms[i].animais+' PESADOS</option>';return o;}
+ if(!ms.length)return h+'<p class="empty">AINDA NÃO HÁ PESAGENS GUARDADAS.</p>'+gpHistBox();
+ h+='<div class="filtros">';
+ (d.sugestoes||[]).forEach(function(s,i){var on=(s[0]===d.ini&&s[1]===d.fim);h+='<button onclick="gpPeriodo('+i+')" class="tab'+(on?" on":"")+'">'+gpMes(s[0])+' → '+gpMes(s[1])+'</button>';});
+ h+='<label>PESAGEM DO INÍCIO<select id="gpIni" style="padding:6px">'+ops(d.ini)+'</select></label><label>PESAGEM DO FIM<select id="gpFim" style="padding:6px">'+ops(d.fim)+'</select></label>'+gpBotao("gpCalcular()","CALCULAR")+(GP.carregando?' <span style="font-weight:700;color:var(--muted)">FAZENDO A CONTA…</span>':'')+'</div>';
+ var todas=d.linhas||[],rows=gpLinhas(),tot=gpSoma(rows),nEst=todas.filter(function(r){return r.estranha;}).length;
+ h+='<div style="font-size:12px;color:var(--muted);margin:4px 0 8px">PERÍODO: '+gpMes(d.ini)+' ATÉ '+gpMes(d.fim)+' • O PESO DO MÊS É A ÚLTIMA PESAGEM DO ANIMAL NAQUELE MÊS • ARROBA = KG ÷ 30 • A CONTA É POR ANIMAL (QUANDO O CHIP TROCA DE ANIMAL, CADA UM É CONTADO SEPARADO)</div>';
+ h+=cards([["ANIMAIS NA CONTA",tot.n],["GANHO (KG)",gpNum(tot.kg,0)],["GANHO (@)",gpNum(tot.kg/30,0)],["MÉDIA POR CABEÇA (KG)",tot.n?gpNum(tot.kg/tot.n,1):"—"],["GMD (KG/DIA)",tot.dias>0?gpNum(tot.kg/tot.dias,3):"—"],["PERDERAM PESO",tot.perderam]]);
+ var porCaso=["a","b","c","d"].map(function(c){return gpLinha(GP_CASOS[c],gpSoma(rows.filter(function(r){return r.caso===c;})));});porCaso.push(gpLinha("<b>TOTAL</b>",tot));
+ h+=gpTabela("POR CASO",GP_COLS,porCaso);
+ h+=gpTabela("POR SEXO",GP_COLS,gpGrupo(rows,function(r){return r.sexo||"SEM CADASTRO (ANIMAL ANTERIOR DO CHIP)";}));
+ h+=gpTabela("POR CATEGORIA",GP_COLS,gpGrupo(rows,gpCat));
+ h+=gpDet("lote","POR LOTE DE ENTRADA (CLIQUE PARA ABRIR)",gpTabela("",GP_COLS,gpGrupo(rows,function(r){return r.lote?("LOTE "+r.lote):"SEM LOTE DE ENTRADA";},function(a,b){return (gpNumLote(b)-gpNumLote(a))||a.localeCompare(b);})));
+ var fk=Object.keys(d.fora||{}).sort(),fl=fk.map(function(k){return [esc(k),d.fora[k]];});
+ if(d.sairamSemPesagem)fl.push(["SAIU NO PERÍODO E NÃO TEM PESAGEM GUARDADA NO CURRAL (FALTA TRAZER DO GERBOV)",d.sairamSemPesagem]);
+ if(fl.length)h+=gpTabela("FICARAM FORA DA CONTA",["MOTIVO","ANIMAIS"],fl);
+ var es=d.estranhas||[];
+ h+='<div style="font-weight:700;color:var(--green);margin:14px 0 4px">PESAGENS ESTRANHAS</div>';
+ h+='<label style="display:block;margin:4px 0;font-size:13px;font-weight:600"><input type="checkbox" id="gpSemEst"'+(GP.semEstranhas?" checked":"")+' onchange="gpEstranhas(this)"> TIRAR DA CONTA OS '+nEst+(nEst===1?" ANIMAL":" ANIMAIS")+' COM PESAGEM ESTRANHA OU GANHO FORA DO NORMAL</label>';
+ h+=gpDet("est","VER A LISTA ("+es.length+")",gpTabela("",["CHIP","MOTIVO","DATA","PESO (KG)","DATA","PESO (KG)"],es.slice(0,400).map(function(e){return [esc(e.chip),esc(e.motivo),dt(e.d1),gpNum(e.p1,1),e.d2?dt(e.d2):"",e.p2==null?"":gpNum(e.p2,1)];}),"NENHUMA PESAGEM ESTRANHA NESTE PERÍODO.")+(es.length>400?'<div style="font-size:12px;color:var(--muted)">A LISTA COMPLETA VAI NO EXCEL.</div>':""));
+ h+='<div style="margin:14px 0">'+gpBotao("gpExcel()","BAIXAR EXCEL (TODOS OS ANIMAIS DA CONTA)")+'</div>';
+ return h+gpHistBox();
+}
+/* HISTORICO DO CHIP: os animais que ja usaram o chip, cada um com a entrada, a saida e as pesagens dele. */
+function gpTecla(ev){if(ev&&ev.key==="Enter"){ev.preventDefault();gpHist();}}
+function gpChipDigitado(el){GP.chip=sdDig(el?el.value:"");}
+function gpHist(){var el=document.getElementById("gpChip");var chip=sdDig(el?el.value:"");GP.chip=chip;GP.hist=null;if(chip.length<8){GP.histMsg="DIGITE O NÚMERO DO CHIP";render();return;}GP.histMsg="BUSCANDO…";render();fetch("/curral/chip-historico"+gpQs()+"&chip="+encodeURIComponent(chip)).then(function(r){return r.json();}).then(function(j){if(j&&j.ok){GP.hist=j;GP.histMsg="";}else{GP.histMsg=String((j&&j.erro)||"NÃO DEU PARA BUSCAR");}if(atual==="ganho")render();}).catch(function(){GP.histMsg="NÃO DEU PARA BUSCAR. CONFIRA A INTERNET E TENTE DE NOVO";if(atual==="ganho")render();});}
+function gpHistBox(){
+ var h='<div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:18px 0 8px"><div style="font-weight:700;color:var(--green);margin-bottom:6px">HISTÓRICO DO CHIP — OS ANIMAIS QUE JÁ USARAM O CHIP</div>';
+ h+='<div class="filtros" style="margin:0"><label>NÚMERO DO CHIP<input id="gpChip" value="'+esc(GP.chip||"")+'" inputmode="numeric" autocomplete="off" onkeydown="gpTecla(event)" oninput="gpChipDigitado(this)" style="width:200px"></label>'+gpBotao("gpHist()","VER")+'</div>';
+ if(GP.histMsg)h+='<div style="margin-top:8px;font-weight:700;color:'+(GP.histMsg==="BUSCANDO…"?"var(--muted)":"var(--red)")+'">'+esc(GP.histMsg)+'</div>';
+ var j=GP.hist;
+ if(j){var an=j.animais||[];h+='<div style="margin-top:8px;font-weight:700">CHIP '+esc(j.chip)+' — '+an.length+(an.length===1?" ANIMAL":" ANIMAIS")+'</div>';
+  for(var i=0;i<an.length;i++){var a=an[i];var det=[];if(a.sexo)det.push(esc(a.sexo));if(a.raca)det.push(esc(a.raca));if(a.nasc)det.push("NASC. "+dt(a.nasc));
+   h+='<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px"><div style="font-weight:700;color:var(--green)">ANIMAL '+a.n+' DE '+an.length+(a.noRebanho?' — ESTÁ NO REBANHO':(a.saida?' — JÁ SAIU':(a.semSaida?' — SAÍDA NÃO REGISTRADA (O CHIP PASSOU PARA OUTRO ANIMAL)':'')))+(det.length?(' <span style="color:var(--muted);font-weight:600">('+det.join(" • ")+')</span>'):"")+'</div>';
+   h+='<div style="font-size:13px;margin-top:2px">'+(a.nasceu?"NASCIMENTO":"ENTRADA")+': <b>'+(a.entrada?dt(a.entrada):"SEM REGISTRO")+'</b>'+(a.loteEntrada?(" (LOTE "+esc(a.loteEntrada)+(a.motivoEntrada&&!a.nasceu?(", "+esc(a.motivoEntrada)):"")+")"):"")+(a.pesoEntrada!=null?(" — "+gpNum(a.pesoEntrada,1)+" KG"):"")+' &nbsp;•&nbsp; SAÍDA: <b>'+(a.saida?dt(a.saida):"—")+'</b>'+(a.saida&&a.loteSaida?(" (LOTE "+esc(a.loteSaida)+(a.motivoSaida?(", "+esc(a.motivoSaida)):"")+")"):"")+(a.saida&&a.pesoSaida!=null?(" — "+gpNum(a.pesoSaida,1)+" KG"):"")+'</div>';
+   var ps=a.pesagens||[];if(ps.length){h+='<div style="font-size:13px;margin-top:4px">PESAGENS ('+ps.length+'): ';for(var k=0;k<ps.length;k++)h+=(k?" &nbsp;•&nbsp; ":"")+'<span style="white-space:nowrap">'+dt(ps[k].d)+': <b>'+gpNum(ps[k].p,1)+' KG</b></span>';h+='</div>';}else h+='<div style="font-size:13px;margin-top:4px;color:var(--muted)">SEM PESAGEM GUARDADA NO CURRAL.</div>';
+   h+='</div>';}
+  var dp=j.depoisDaSaida||[];if(dp.length){h+='<div style="margin-top:6px;font-size:13px;color:var(--red);font-weight:700">PESAGENS DEPOIS DA ÚLTIMA SAÍDA DO CHIP (SEM ANIMAL): ';for(var q=0;q<dp.length;q++)h+=(q?" • ":"")+dt(dp[q].d)+": "+gpNum(dp[q].p,1)+" KG";h+='</div>';}}
+ return h+'</div>';
+}
+function gpExcel(){var d=GP.dados;if(!d)return;var rows=gpLinhas();
+ var TXT=" style='mso-number-format:"+'"'+String.fromCharCode(92)+'@"'+"' sdnum='1033;0;@'";
+ function td(v){return "<td>"+esc(v==null?"":v)+"</td>";}
+ function tdT(v){return "<td"+TXT+">"+esc(v==null?"":v)+"</td>";}
+ function tdN(n,casas){if(n==null||n===""||isNaN(n))return "<td></td>";var f=Math.pow(10,casas);var v=Math.round(Number(n)*f)/f;return "<td x:num='"+v+"' sdval='"+v+"' sdnum='1033;'>"+String(v).replace(".",",")+"</td>";}
+ var tot=gpSoma(rows);
+ var cab=["FAZENDA VS — CURRAL","GANHO DE PESO: "+gpMes(d.ini)+" ATÉ "+gpMes(d.fim),"ANIMAIS NA CONTA: "+tot.n+"   •   GANHO: "+String(Math.round(tot.kg*10)/10).replace(".",",")+" KG ("+String(Math.round(tot.kg/30*10)/10).replace(".",",")+" @)   •   MÉDIA POR CABEÇA: "+(tot.n?String(Math.round(tot.kg/tot.n*10)/10).replace(".",","):"—")+" KG   •   GMD: "+(tot.dias>0?String(Math.round(tot.kg/tot.dias*1000)/1000).replace(".",","):"—")+" KG/DIA   •   PERDERAM PESO: "+tot.perderam,"A) PESADO NO INÍCIO E NO FIM   •   B) PESADO NO INÍCIO E SAIU NO PERÍODO   •   C) ENTROU NO PERÍODO E PESADO NO FIM   •   D) ENTROU E SAIU NO PERÍODO"];
+ if(GP.semEstranhas)cab.push("SEM OS ANIMAIS COM PESAGEM ESTRANHA OU GANHO FORA DO NORMAL");
+ var N=19,h='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1">';
+ for(var i=0;i<cab.length;i++)h+='<tr><td colspan="'+N+'" style="font-weight:bold'+(i<2?";font-size:14pt":"")+'">'+esc(cab[i])+'</td></tr>';
+ h+='<tr><th>#</th><th>CHIP</th><th>ANIMAL DO CHIP</th><th>CASO</th><th>SEXO</th><th>RAÇA</th><th>IDADE NO FIM</th><th>LOTE DE ENTRADA</th><th>DATA INICIAL</th><th>PESO INICIAL (KG)</th><th>DE ONDE VEIO</th><th>DATA FINAL</th><th>PESO FINAL (KG)</th><th>DE ONDE VEIO</th><th>GANHO (KG)</th><th>DIAS</th><th>GMD (KG/DIA)</th><th>MOTIVO DA SAÍDA</th><th>FORA DO NORMAL</th></tr>';
+ for(var j=0;j<rows.length;j++){var r=rows[j];h+="<tr>"+td(j+1)+tdT(r.chip)+td(r.n+" DE "+r.de)+td(String(r.caso).toUpperCase())+td(r.sexo)+td(r.raca)+td(r.faixa)+tdT(r.lote)+tdT(dt(r.dI))+tdN(r.pI,2)+td(r.oI)+tdT(dt(r.dF))+tdN(r.pF,2)+td(r.oF)+tdN(r.ganho,2)+tdN(r.dias,0)+tdN(r.dias>0?r.ganho/r.dias:null,3)+td(r.motivoSaida)+td(r.estranha?"SIM":"")+"</tr>";}
+ h+='<tr><th colspan="14">TOTAL: '+tot.n+(tot.n===1?" ANIMAL":" ANIMAIS")+'</th>'+tdN(tot.kg,2).replace(/td/g,"th")+tdN(tot.dias,0).replace(/td/g,"th")+tdN(tot.dias>0?tot.kg/tot.dias:null,3).replace(/td/g,"th")+'<th colspan="2"></th></tr></table>';
+ var es=d.estranhas||[];
+ h+='<br><table border="1"><tr><td colspan="6" style="font-weight:bold;font-size:14pt">PESAGENS ESTRANHAS ('+es.length+')</td></tr><tr><th>CHIP</th><th>MOTIVO</th><th>DATA</th><th>PESO (KG)</th><th>DATA</th><th>PESO (KG)</th></tr>';
+ for(var k=0;k<es.length;k++){var e=es[k];h+="<tr>"+tdT(e.chip)+td(e.motivo)+tdT(dt(e.d1))+tdN(e.p1,2)+tdT(e.d2?dt(e.d2):"")+tdN(e.p2,2)+"</tr>";}
+ h+='</table></body></html>';
+ var blob=new Blob([String.fromCharCode(65279)+h],{type:"application/vnd.ms-excel"});var el=document.createElement("a");el.href=URL.createObjectURL(blob);el.download="curral-ganho-de-peso-"+relArq(gpMes(d.ini))+"-a-"+relArq(gpMes(d.fim))+".xls";document.body.appendChild(el);el.click();setTimeout(function(){document.body.removeChild(el);URL.revokeObjectURL(el.href);},0);}
 /* ABA SAIDA: motivo (em vermelho quando falta), peso total do lote e quantos animais vieram SEM CHIP (lotes do tablet). */
 function slMotivo(l){var m=String((l&&l.motivo)||"").trim();return m?esc(m):'<span class="neg" style="font-weight:700">SEM MOTIVO</span>';}
 function slKg(v){var n=Number(v);if(isNaN(n))return "—";var t;try{t=n.toLocaleString("pt-BR",{maximumFractionDigits:1});}catch(e){t=String(Math.round(n*10)/10).replace(".",",");}return t+" kg";}
@@ -246,6 +336,7 @@ function render(){
  else if(atual==="estoque"){var ativos=animaisArr().filter(function(a){return !a.saida;}).map(function(a){return {sit:"ATIVO",codigo:a.codigo,chip:a.chip,motivo:a.motivo,comprador:a.comprador,raca:a.raca,sexo:a.sexo,nasc:a.nasc,data:a.entrada,saida:"",peso:a.peso};});var inativos=animaisArr().filter(function(a){return a.saida;}).map(function(a){return {sit:"INATIVO",codigo:a.codigo,chip:a.chip,motivo:a.motivo,comprador:a.comprador,raca:a.raca,sexo:a.sexo,nasc:a.nasc,data:a.entrada,saida:a.saida,peso:a.peso};});var vst={};inativos.forEach(function(x){vst[x.chip]=1;});(D.saidas||[]).forEach(function(s){if(!vst[s.chip]){inativos.push({sit:"INATIVO",codigo:s.codigo,chip:s.chip,motivo:s.motivo,comprador:s.comprador,raca:s.raca,data:s.data,saida:s.data,peso:s.peso});vst[s.chip]=1;}});var todos=ativos.concat(inativos);todos.sort(function(x,y){var dn=numCodigo(y.codigo)-numCodigo(x.codigo);if(dn!==0)return dn;return (y.data||"").localeCompare(x.data||"");});h=filtrosBar(false)+cardsMini([["Ativos",ativos.length],["Inativos (vendidos)",inativos.length],["Total",todos.length]])+'<div style="margin:2px 0 4px;font-size:12px;color:var(--muted)">FAIXA ETÁRIA DOS ATIVOS (HOJE) — MACHOS E FÊMEAS</div>'+tabelaFaixaSexo(ativos)+'<div style="height:12px"></div>'+'<div class="filtros" style="margin:0 0 12px">'+selSituacao()+'</div>'+tabela(["Código","Situação","Chip","Sexo","Raça","Idade","Motivo","Comprador","Data","Saída","Peso"],todos.map(function(a){return [esc(a.codigo||""),a.sit,esc(a.chip),esc(a.sexo||""),esc(a.raca||""),faixaIdade(a.nasc),esc(a.motivo||""),esc(a.comprador||""),dt(a.data),dt(a.saida),kg(a.peso)];}));}
  else if(atual==="manejo"){var ML=(D.manejosLotes||[]);var mlf=ML.slice().sort(function(x,y){return (y.data||"").localeCompare(x.data||"")||(numCodigo(y.codigo)-numCodigo(x.codigo));});var totM=ML.reduce(function(s,l){return s+(Number(l.qtd)||0);},0);h=(window.__loteEdit&&window.__loteEdit.fonte==="manejo"?formEditLote():"")+filtrosBar()+cardsMini([["Manejos",ML.length],["Pesagens",totM]])+tabela(["Código","Data","Qtde","Ações"],mlf.map(function(l){return [esc(l.codigo),dt(l.data),(Number(l.qtd)||0),acoesLote("manejo",String(l.codigo))];}));}
  else if(atual==="gmd"){var gf=gmdState();var base=animaisArr().filter(function(a){return !a.saida && gmdFiltra(a,gf);});var G={MACHO:[],"FÊMEA":[]};base.forEach(function(a){var r=gmdCalc(a,gf.de,gf.ate);if(!r)return;var s=(a.sexo==="FÊMEA")?"FÊMEA":(a.sexo==="MACHO"?"MACHO":null);if(s)G[s].push(r);});function resumo(arr){if(!arr.length)return null;var n=arr.length,sp=0,su=0,sg=0,sd=0,sq=0;arr.forEach(function(x){sp+=x.primeiro;su+=x.ultimo;sg+=x.ganho;sd+=x.dias;sq+=x.gmd;});return {n:n,pri:sp/n,ult:su/n,ganho:sg/n,dias:Math.round(sd/n),gmd:(sd>0?sg/sd:0)};}function kgf(v){var t=(Math.round(v*10)/10)+" kg";return v<0?'<span class="neg">'+t+'</span>':t;}function gmdf(v){var t=(Math.round(v*1000)/1000).toFixed(3)+" kg/dia";return v<0?'<span class="neg">'+t+'</span>':t;}function linha(lbl,r){return r?[lbl,r.n,kgf(r.pri),kgf(r.ult),kgf(r.ganho),r.dias,gmdf(r.gmd)]:[lbl,0,"—","—","—","—","—"];}var rm=resumo(G.MACHO),rf=resumo(G["FÊMEA"]),rt=resumo(G.MACHO.concat(G["FÊMEA"]));var temFiltro=(gf.faixa||gf.sexo||gf.chip||gf.codigo||gf.raca||gf.fornecedor||gf.de||(gf.ate&&gf.ate!==gmdHoje()));var aviso=rt?"":(temFiltro?'<p class="empty">Nenhum animal com esse filtro. (O código é o de ENTRADA; saídas não entram no GMD. Use o botão Limpar pra zerar os filtros.)</p>':'<p class="empty">Ainda não há pesagens suficientes (cada animal precisa de pelo menos 2 pesagens com data).</p>');h=gmdFiltrosBar()+'<div style="font-size:12px;color:var(--muted);margin:4px 0">GANHO MÉDIO DIÁRIO (GMD) = (ÚLTIMO PESO − PRIMEIRO PESO) ÷ DIAS — ANIMAIS ATIVOS</div>'+aviso+tabela(["Sexo","Nº animais","1º peso méd.","Últ. peso méd.","Ganho méd.","Dias méd.","GMD médio"],[linha("MACHO",rm),linha("FÊMEA",rf),linha("TOTAL",rt)]);}
+ else if(atual==="ganho"){h=gpTela();}
  else if(atual==="confinamento"){h='<p class="empty">Confinamento — em breve.</p>';}
  else if(atual==="embrioes"){h='<p class="empty">EMBRIÕES — EM CONSTRUÇÃO.</p>';}
  c.innerHTML=h;
@@ -374,8 +465,18 @@ function aplicarManejo(estado, body) {
   for (const a of lista) {
     const chip = a && a.chip != null ? String(a.chip).replace(/\D/g, "") : "";
     if (chip.length < 8) continue;
-    const atual = estado.animais[chip] || { entrada: "", saida: "", peso: null };
+    let atual = estado.animais[chip] || { entrada: "", saida: "", peso: null };
     if (tipo === "entrada" || tipo === "nascimento") {
+      // CHIP REAPROVEITADO: se o animal que estava com este chip ja saiu (venda, morte...), esta ENTRADA (ou NASCIMENTO) e de um
+      // animal NOVO. O animal antigo, com a entrada, a saida e as pesagens dele, vai pro historico do chip; o novo comeca limpo.
+      if (atual.saida) {
+        if (!estado.historico || typeof estado.historico !== "object") estado.historico = {};
+        const antigos = Array.isArray(estado.historico[chip]) ? estado.historico[chip] : [];
+        antigos.push(Object.assign({}, atual, { guardadoEm: new Date().toISOString() }));
+        if (antigos.length > 30) antigos.splice(0, antigos.length - 30);
+        estado.historico[chip] = antigos;
+        atual = { entrada: "", saida: "", peso: null };
+      }
       atual.entrada = data || atual.entrada; atual.saida = "";
       if (a.peso != null) atual.peso = a.peso;
       if (a.sexo) atual.sexo = a.sexo;
@@ -539,7 +640,8 @@ function separarAnimaisSaida(lista) {
   return { comChip, semChip };
 }
 
-// SAIDA mandada pelo APLICATIVO (tablet), ANTES da baixa: escolhe o numero do lote (o do servidor), separa os animais
+// SAIDA mandada pelo APLICATIVO (tablet), ANTES da baixa: escolhe o numero do lote (T06, T07...: numero proprio do tablet,
+// que nao e numero de lote do GerBov), separa os animais
 // com chip dos sem chip e guarda como cada animal com chip estava (pra dar pra desfazer depois, igual ao DAR SAIDA).
 function prepararSaidaApp(estado, body) {
   const { comChip, semChip } = separarAnimaisSaida(body.animais);
@@ -551,7 +653,7 @@ function prepararSaidaApp(estado, body) {
     }
   }
   return {
-    codigo: proximoCodigoMovimento(estado),
+    codigo: proximoCodigoTablet(estado),
     codigoApp: String(body.codigo == null ? "" : body.codigo).trim().slice(0, 20),
     comChip, semChip, antes,
   };
@@ -682,371 +784,254 @@ function autorizado(request, env) {
   return t && t === env.SYNC_TOKEN;
 }
 
-// ===== ACERTO CURRAL x GERBOV (pedido de 29/12/2026): CONFERENCIA, so leitura =====
-// Responde SO com contagens, codigos de lote e sim/nao (este programa e aberto: nenhum chip, nome ou peso aparece na resposta).
-// O pedido (listas de chips do GerBov) vem junto na chamada e so vale se for exatamente o preparado (confere pelo resumo sha-256).
-const GERBOV_PEDIDO_SHA = "282bc845c863c7af7ec6dc19f32b8773d86e6fab7ac236726247a30c0079e965";
-async function gerbovPedidoOk(texto) {
-  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
-  return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join("") === GERBOV_PEDIDO_SHA;
+// ===== ANIMAIS DE CADA CHIP =====
+// O mesmo chip passa por varios animais: cada SAIDA fecha o animal daquele chip, e a ENTRADA (ou o NASCIMENTO) seguinte comeca um
+// animal NOVO (a mesma regra do GerBov). Troca de animal no chip nao e erro. Esta funcao monta, para cada chip, os animais que ja
+// usaram o chip, em ordem, com a entrada, a saida e as pesagens de cada um. Nao muda nada: le as listas dos lotes de ENTRADA,
+// NASCIMENTO e SAIDA, o cadastro e o historico que as entradas novas do tablet guardam (estado.historico).
+// As pesagens ficam guardadas por chip; cada uma e do animal que estava com o chip no dia: tudo ate a data de uma saida e do animal
+// que saiu, e o que vem depois e do animal seguinte.
+function pesoValido(v) {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : parseFloat(String(v).replace(",", "."));
+  return isFinite(n) && n > 0 ? n : null;
 }
-function gerbovConfere(estado, pedido) {
-  const animais = estado.animais || {};
-  const tem = (chip) => Object.prototype.hasOwnProperty.call(animais, chip);
-  const listas = { entrada: "entradasLotes", saida: "saidasLotes", nascimento: "nascimentosLotes", manejo: "manejosLotes" };
+function dataValida(s) { return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+function animaisDosChips(estado, soChip) {
   const arr = (v) => (Array.isArray(v) ? v : []);
-  const conta = (o, k) => { o[k] = (o[k] || 0) + 1; };
-  const out = { ok: true, modo: "conferir" };
-  // ---------- visao geral ----------
-  const chips = Object.keys(animais);
-  let ativos = 0, comSaida = 0, comSaidaLote = 0, semEntrada = 0, semCodigo = 0, comPesagens = 0, totalPesagens = 0, comNasc = 0, comSexo = 0;
-  const tamanhos = {}, racas = {}, sexos = {}, motivos = {};
-  for (const c of chips) {
-    const a = animais[c] || {};
-    if (a.saida) comSaida++; else ativos++;
-    if (a.saidaLote != null && a.saidaLote !== "") comSaidaLote++;
-    if (!a.entrada) semEntrada++;
-    if (a.codigo == null || a.codigo === "") semCodigo++;
-    if (arr(a.pesagens).length) { comPesagens++; totalPesagens += a.pesagens.length; }
-    if (a.nasc) comNasc++;
-    if (a.sexo) comSexo++;
-    conta(tamanhos, String(c.length)); conta(racas, String(a.raca || "(vazio)").toUpperCase()); conta(sexos, String(a.sexo || "(vazio)").toUpperCase()); conta(motivos, String(a.motivo || "(vazio)").toUpperCase());
-  }
-  out.geral = { animais: chips.length, ativos, comSaida, comSaidaLote, semEntrada, semCodigo, comPesagens, totalPesagens, comNasc, comSexo, tamanhosDeChip: tamanhos, racas, sexos, motivos,
-    saidasAvulsas: arr(estado.saidas).length, registros: arr(estado.log).length, cadastros: arr(estado.cadastros).length, camposDoEstado: Object.keys(estado).sort() };
-  // ---------- as listas de lotes ----------
-  out.listas = {};
-  const ondeChip = { entrada: {}, saida: {}, nascimento: {} };
-  for (const [fonte, campo] of Object.entries(listas)) {
-    const ls = arr(estado[campo]);
-    let somaQtd = 0, somaLista = 0, semLista = 0, diferentes = 0, comSemChip = 0, repetidos = 0, zerados = [];
-    const codigos = {};
-    for (const l of ls) {
-      const q = Number(l.qtd) || 0, n = arr(l.animais).length + arr(l.semChip).length;
-      somaQtd += q; somaLista += n;
-      if (!Array.isArray(l.animais)) semLista++;
-      if (q !== n) diferentes++;
-      if (arr(l.semChip).length) comSemChip++;
-      if (q === 0) zerados.push(String(l.codigo));
-      if (codigos[String(l.codigo)]) repetidos++; codigos[String(l.codigo)] = 1;
-      if (ondeChip[fonte]) for (const a of arr(l.animais)) { const c = String(a && a.chip || ""); if (c) (ondeChip[fonte][c] = ondeChip[fonte][c] || []).push(String(l.codigo)); }
+  const tem = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+  const reg = estado.animais || {}, hist = estado.historico || {};
+  const ev = new Map();
+  const poe = (chip, e) => {
+    chip = String(chip == null ? "" : chip);
+    if (!chip || (soChip && chip !== soChip)) return;
+    let l = ev.get(chip); if (!l) { l = []; ev.set(chip, l); }
+    let igual = null;
+    for (let i = 0; i < l.length; i++) if (l[i].t === e.t && l[i].d === e.d) { igual = l[i]; break; }
+    if (!igual) { l.push(e); return; }
+    // o mesmo movimento visto por dois lugares (lista do lote e cadastro): completa o que faltar
+    if (!igual.lote && e.lote) igual.lote = e.lote;
+    if (igual.peso == null && e.peso != null) igual.peso = e.peso;
+    if (!igual.motivo && e.motivo) igual.motivo = e.motivo;
+  };
+  for (const [campo, nasc] of [["entradasLotes", false], ["nascimentosLotes", true]]) {
+    for (const l of arr(estado[campo])) {
+      if (!l || !dataValida(l.data)) continue;
+      for (const a of arr(l.animais)) if (a && a.chip) poe(a.chip, { t: "E", d: l.data, lote: String(l.codigo == null ? "" : l.codigo), motivo: String(l.motivo || (nasc ? "NASCIMENTO" : "")), nasc, peso: pesoValido(a.peso) });
     }
-    const nums = Object.keys(codigos).filter((c) => /^\d+$/.test(c)).map(Number);
-    out.listas[fonte] = { lotes: ls.length, somaQtd, somaLista, semLista, qtdDiferenteDaLista: diferentes, comSemChip, codigosRepetidos: repetidos, zerados, menor: nums.length ? Math.min(...nums) : null, maior: nums.length ? Math.max(...nums) : null,
-      naoNumericos: Object.keys(codigos).filter((c) => !/^\d+$/.test(c)).length };
   }
-  // chips que aparecem em mais de um lote (reaproveitados) e chips dos lotes que nao estao no cadastro
-  const reuso = {};
-  for (const fonte of ["entrada", "saida", "nascimento"]) {
-    let maisDeUm = 0, foraDoCadastro = 0, total = 0;
-    for (const c of Object.keys(ondeChip[fonte])) { total++; if (ondeChip[fonte][c].length > 1) maisDeUm++; if (!tem(c)) foraDoCadastro++; }
-    reuso[fonte] = { chipsNasListas: total, emMaisDeUmLote: maisDeUm, foraDoCadastro };
+  for (const l of arr(estado.saidasLotes)) {
+    if (!l || !dataValida(l.data)) continue;
+    for (const a of arr(l.animais)) if (a && a.chip) poe(a.chip, { t: "S", d: l.data, lote: String(l.codigo == null ? "" : l.codigo), motivo: String(l.motivo || ""), peso: pesoValido(a.peso) });
   }
-  let entradaENascimento = 0; for (const c of Object.keys(ondeChip.entrada)) if (ondeChip.nascimento[c]) entradaENascimento++;
-  reuso.chipEmEntradaEEmNascimento = entradaENascimento;
-  // animal cujo codigo (lote de entrada) nao esta na lista de animais desse lote / animal com saida que nao esta em nenhum lote de saida
-  let codigoSemLote = 0, codigoForaDaLista = 0, saidaForaDasListas = 0, ativoEmListaDeSaida = 0, pesagemAntesDaEntrada = 0;
-  const lotePorCodigo = {};
-  for (const campo of ["entradasLotes", "nascimentosLotes"]) for (const l of arr(estado[campo])) lotePorCodigo[String(l.codigo)] = new Set(arr(l.animais).map((a) => String(a && a.chip || "")));
-  for (const c of chips) {
-    const a = animais[c] || {};
-    const cod = a.codigo == null ? "" : String(a.codigo);
-    if (cod) { if (!lotePorCodigo[cod]) codigoSemLote++; else if (!lotePorCodigo[cod].has(c)) codigoForaDaLista++; }
-    if (a.saida && !ondeChip.saida[c]) saidaForaDasListas++;
-    if (!a.saida && ondeChip.saida[c]) ativoEmListaDeSaida++;
-    if (a.entrada && arr(a.pesagens).some((p) => p && p.d && p.d < a.entrada)) pesagemAntesDaEntrada++;
-  }
-  out.reuso = Object.assign(reuso, { animalComCodigoQueNaoELote: codigoSemLote, animalForaDaListaDoLoteDele: codigoForaDaLista, comSaidaForaDasListasDeSaida: saidaForaDasListas, ativoQueEstaEmListaDeSaida: ativoEmListaDeSaida, comPesagemAntesDaEntrada: pesagemAntesDaEntrada });
-  // ---------- item 1 e 2: os lotes 279 a 282 do GerBov e os do tablet ----------
-  out.gerbov = {};
-  for (const cod of Object.keys(pedido.lotes)) {
-    const r = { pedidos: pedido.lotes[cod].length, noCadastro: 0, ativos: 0, comSaida: 0, porLoteDeSaida: {}, porDataDeSaida: {}, comPesagemEm2812: 0, nasListasDeSaida: {} };
-    for (const c of pedido.lotes[cod]) {
-      if (!tem(c)) continue;
-      r.noCadastro++;
-      const a = animais[c];
-      if (a.saida) { r.comSaida++; conta(r.porLoteDeSaida, String(a.saidaLote == null ? "(sem)" : a.saidaLote)); conta(r.porDataDeSaida, String(a.saida)); } else r.ativos++;
-      if (arr(a.pesagens).some((p) => p && p.d === "2026-12-28" && p.p > 0)) r.comPesagemEm2812++;
-      for (const k of (ondeChip.saida[c] || [])) conta(r.nasListasDeSaida, k);
+  // fichas: a do cadastro (o animal de agora) e as guardadas no historico (animais anteriores do mesmo chip)
+  const semHistorico = Object.keys(hist).length === 0;
+  const fichasDe = (chip) => (semHistorico ? (reg[chip] ? [reg[chip]] : []) : arr(hist[chip]).concat(tem(reg, chip) ? [reg[chip]] : []).filter(Boolean));
+  const comFicha = soChip ? [soChip].filter((c) => tem(reg, c) || tem(hist, c)) : Array.from(new Set(Object.keys(reg).concat(Object.keys(hist))));
+  for (const chip of comFicha) {
+    for (const r of fichasDe(chip)) {
+      const motivo = String(r.motivo || "").toUpperCase();
+      // a data de entrada do cadastro so vale quando veio de um lancamento (no importado ela e o dia da importacao)
+      if (dataValida(r.entrada) && motivo !== "IMPORTADO") poe(chip, { t: "E", d: r.entrada, lote: String((r.saida && r.antesSaida ? r.antesSaida.codigo : r.codigo) || ""), motivo: String(r.motivo || ""), nasc: motivo === "NASCIMENTO", peso: null });
+      if (dataValida(r.saida)) poe(chip, { t: "S", d: r.saida, lote: String(r.saidaLote || ""), motivo: "", peso: null });
     }
-    out.gerbov[cod] = r;
   }
-  out.ativos282 = { citados: pedido.ativos282.length, ativosAgora: pedido.ativos282.filter((c) => tem(c) && !animais[c].saida).length };
-  out.tablet = {};
-  const todosGerbov = {}; for (const cod of Object.keys(pedido.lotes)) for (const c of pedido.lotes[cod]) todosGerbov[c] = cod;
-  for (const cod of ["279", "280", "281", "282"]) {
-    const ls = arr(estado.saidasLotes).filter((l) => String(l.codigo) === cod);
-    out.tablet[cod] = ls.map((l) => {
-      const doGerbov = {}; let fora = 0, comPeso = 0;
-      for (const a of arr(l.animais)) { const g = todosGerbov[String(a.chip)]; if (g) conta(doGerbov, g); else fora++; if (a.peso != null && a.peso > 0) comPeso++; }
-      return { data: l.data, qtd: Number(l.qtd) || 0, comChip: arr(l.animais).length, semChip: arr(l.semChip).length, comPeso, origem: l.origem || "", codigoApp: l.codigoApp || "", temMotivo: !!String(l.motivo || "").trim(), temCliente: !!String(l.comprador || "").trim(), temResponsavel: !!String(l.responsavel || "").trim(), chipsQueSaoDoGerbov: doGerbov, chipsForaDoPedido: fora };
-    });
+  const out = new Map();
+  for (const [chip, lista] of ev) out.set(chip, null);
+  for (const chip of comFicha) out.set(chip, null);
+  for (const chip of out.keys()) {
+    const lista = ev.get(chip) || [];
+    const animais = []; let aberto = null;
+    const novoAnimal = (e) => ({ entrada: e ? e.d : null, loteEntrada: e ? e.lote : "", motivoEntrada: e ? e.motivo : "", nasceu: !!(e && e.nasc), pesoEntrada: e ? e.peso : null, saida: null, loteSaida: "", motivoSaida: "", pesoSaida: null, ate: null, semSaida: false, pesagens: [], ficha: null });
+    const abre = (e) => { aberto = novoAnimal(e); animais.push(aberto); };
+    // os movimentos do chip em ordem de data (quase sempre um ou dois); os do mesmo dia ficam juntos
+    const ordem = lista.length > 1 ? lista.slice().sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)) : lista;
+    for (let i0 = 0; i0 < ordem.length;) {
+      let i1 = i0 + 1; while (i1 < ordem.length && ordem[i1].d === ordem[i0].d) i1++;
+      const g = ordem.slice(i0, i1); i0 = i1;
+      while (g.length) {
+        // no mesmo dia: com animal no chip, primeiro a saida dele; sem animal, primeiro a entrada
+        let i = g.findIndex((e) => e.t === (aberto ? "S" : "E")); if (i < 0) i = 0;
+        const e = g.splice(i, 1)[0];
+        if (e.t === "E") {
+          if (!aberto) abre(e);
+          // NASCIMENTO com outro animal ainda no chip: o que nasceu e animal NOVO; o anterior ficou sem a saida registrada
+          else if (e.nasc && aberto.entrada !== e.d) { aberto.ate = e.d; aberto.semSaida = true; aberto = null; abre(e); }
+          // outra ENTRADA com o animal ainda no chip: e o mesmo animal (o GerBov tambem nao cria outro)
+        }
+        else { if (!aberto) abre(null); aberto.saida = e.d; aberto.loteSaida = e.lote; aberto.motivoSaida = e.motivo; aberto.pesoSaida = e.peso; aberto = null; }
+      }
+    }
+    const r = tem(reg, chip) ? reg[chip] : null;
+    if (r && !r.saida && !aberto) abre(null);            // ativo no cadastro e sem entrada nas listas: entrada desconhecida
+    // de quem e cada ficha: a do cadastro e do animal de agora (o aberto, ou o ultimo que saiu); as do historico, do animal que
+    // saiu na mesma data
+    if (r) { const dono = !r.saida ? aberto : (animais.filter((x) => x.saida === r.saida).pop() || animais[animais.length - 1]); if (dono) dono.ficha = r; }
+    for (const h of arr(hist[chip])) { if (!h) continue; const dono = animais.filter((x) => !x.ficha && x.saida && x.saida === h.saida)[0]; if (dono) dono.ficha = h; }
+    // pesagens do chip (cadastro + historico), sem repetir, cada uma para o animal que estava com o chip no dia
+    const fichas = fichasDe(chip), todas = [];
+    const vistas = fichas.length > 1 ? new Set() : null;      // so precisa tirar repetida quando ha mais de uma ficha do chip
+    let emOrdem = true;
+    for (const f of fichas) for (const p of arr(f.pesagens)) {
+      const kg = pesoValido(p && p.p); if (kg == null || !dataValida(p.d)) continue;
+      if (vistas) { const k = p.d + "|" + kg; if (vistas.has(k)) continue; vistas.add(k); }
+      if (todas.length && todas[todas.length - 1].d > p.d) emOrdem = false;
+      todas.push({ d: p.d, p: kg });
+    }
+    if (!emOrdem) todas.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+    const sobra = [];
+    if (animais.length === 1 && !animais[0].saida && !animais[0].ate) animais[0].pesagens = todas;
+    else for (const p of todas) {
+      let dono = null;
+      for (let i = 0; i < animais.length; i++) { const x = animais[i]; if (x.saida ? p.d <= x.saida : (x.ate ? p.d < x.ate : true)) { dono = x; break; } }
+      if (dono) dono.pesagens.push(p); else sobra.push(p);
+    }
+    // D2) O animal do cadastro tem data de nascimento e ficou com pesagem de mais de 30 dias ANTES de nascer: essas pesagens sao de um
+    // animal anterior do chip, que ficou sem a saida registrada. Separa: o anterior fica com o que e de antes do nascimento.
+    if (r && dataValida(r.nasc)) {
+      const dono = animais.filter((x) => x.ficha === r)[0];
+      const corte = new Date(Date.parse(r.nasc + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
+      if (dono && dono.pesagens.some((p) => p.d < corte)) {
+        const antes = novoAnimal(null);
+        if (dono.entrada && dono.entrada < r.nasc) { antes.entrada = dono.entrada; antes.loteEntrada = dono.loteEntrada; antes.motivoEntrada = dono.motivoEntrada; antes.nasceu = dono.nasceu; antes.pesoEntrada = dono.pesoEntrada;
+          dono.entrada = r.nasc; dono.loteEntrada = !r.saida ? String(r.codigo || "") : String((r.antesSaida && r.antesSaida.codigo) || ""); dono.motivoEntrada = "NASCIMENTO"; dono.nasceu = true; dono.pesoEntrada = null; }
+        antes.ate = r.nasc; antes.semSaida = true;
+        antes.pesagens = dono.pesagens.filter((p) => p.d < r.nasc); dono.pesagens = dono.pesagens.filter((p) => p.d >= r.nasc);
+        animais.splice(animais.indexOf(dono), 0, antes);
+      }
+    }
+    out.set(chip, { animais, atual: r ? (!r.saida ? aberto : null) : null, semCadastro: !r, abertoSemCadastro: !!(aberto && (!r || r.saida)), depoisDaSaida: sobra });
   }
-  out.saidasAvulsasDosLotes = {}; for (const s of arr(estado.saidas)) { const k = String(s && s.codigo == null ? "" : s.codigo); if (["279", "280", "281", "282"].includes(k)) conta(out.saidasAvulsasDosLotes, k); }
-  // ---------- item 3: chips de teste ----------
-  const semNada = chips.filter((c) => { const a = animais[c] || {}; return !a.entrada && (a.codigo == null || a.codigo === ""); });
-  const daLista = new Set(pedido.teste);
-  out.teste = { semEntradaNemCodigo: semNada.length, dessesNaLista: semNada.filter((c) => daLista.has(c)).length, dessesForaDaLista: semNada.filter((c) => !daLista.has(c)).length,
-    tamanhoDosForaDaLista: semNada.filter((c) => !daLista.has(c)).map((c) => c.length), daListaNoCadastro: pedido.teste.filter(tem).length,
-    daListaComEntradaOuCodigo: pedido.teste.filter((c) => tem(c) && !(!animais[c].entrada && (animais[c].codigo == null || animais[c].codigo === ""))).length,
-    ativos: semNada.filter((c) => !animais[c].saida).length, comPesagens: semNada.filter((c) => arr(animais[c].pesagens).length).length,
-    emLoteDeIatf: semNada.filter((c) => Object.values(estado.iatf || {}).some((l) => arr(l && l.animais).includes(c))).length,
-    comUltrassom: semNada.filter((c) => estado.ultra && estado.ultra[c]).length,
-    emAlgumaListaDeLote: semNada.filter((c) => ondeChip.entrada[c] || ondeChip.saida[c] || ondeChip.nascimento[c]).length,
-    comMotivo: semNada.reduce((o, c) => { conta(o, String(animais[c].motivo || "(vazio)").toUpperCase()); return o; }, {}) };
-  // ---------- item 4: os 2 que faltam ----------
-  out.novos = pedido.novos.map((n) => { const a = tem(n.chip) ? animais[n.chip] : null; return { existe: !!a, ativo: !!a && !a.saida, temSaida: !!a && !!a.saida, codigo: a ? String(a.codigo == null ? "" : a.codigo) : "", saidaLote: a ? String(a.saidaLote == null ? "" : a.saidaLote) : "", pesagens: a ? arr(a.pesagens).length : 0,
-    nasListas: { entrada: ondeChip.entrada[n.chip] || [], saida: ondeChip.saida[n.chip] || [], nascimento: ondeChip.nascimento[n.chip] || [] } }; });
-  // ---------- itens 5 e 6: lotes citados ----------
-  const cita = (fonte, cod) => arr(estado[listas[fonte]]).filter((l) => String(l.codigo) === String(cod)).map((l) => ({ data: l.data, motivo: String(l.motivo || ""), qtd: Number(l.qtd) || 0, lista: arr(l.animais).length, temLista: Array.isArray(l.animais), listaNoCadastro: arr(l.animais).filter((a) => tem(String(a.chip))).length,
-    listaAtivos: arr(l.animais).filter((a) => tem(String(a.chip)) && !animais[String(a.chip)].saida).length, comEsteCodigo: chips.filter((c) => String(animais[c].codigo == null ? "" : animais[c].codigo) === String(cod)).length, comEstaSaida: chips.filter((c) => String(animais[c].saidaLote == null ? "" : animais[c].saidaLote) === String(cod)).length }));
-  out.item5 = {}; for (const cod of ["3", "257", "260", "265", "202", "207", "209", "203", "208", "210", "72", "106", "200", "193"]) out.item5[cod] = { entrada: cita("entrada", cod), saida: cita("saida", cod), nascimento: cita("nascimento", cod) };
-  out.item6 = {}; for (const cod of ["1", "10", "41", "239", "241", "24", "25", "113", "114", "192"]) out.item6[cod] = { entrada: cita("entrada", cod), saida: cita("saida", cod), nascimento: cita("nascimento", cod) };
-  // ---------- item 7 (nao mexer): os dois citados ----------
-  out.item7 = ["963000405828546", "963000405829835"].map((c) => ({ existe: tem(c), ativo: tem(c) && !animais[c].saida }));
-  // ---------- pesagens: em que datas ha mais pesagens (as pesagens gerais) ----------
-  const porMes = {}, porDia = {};
-  for (const c of chips) for (const p of arr(animais[c].pesagens)) { if (!p || !p.d) continue; conta(porMes, String(p.d).slice(0, 7)); conta(porDia, String(p.d)); }
-  out.pesagens = { porMes, diasComMaisPesagens: Object.entries(porDia).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([d, n]) => d + ":" + n), dias: Object.keys(porDia).length, manejos: arr(estado.manejosLotes).length };
-  out.conta = { ativosAgora: ativos, menos122: ativos - 122, menos24: ativos - 122 - 24, mais2: ativos - 122 - 24 + 2 };
-  // ---------- segunda parte: datas de entrada, codigos, chip reaproveitado e pesagens de outro animal ----------
-  const dataDoLote = {}, dataSaidaDoChip = {};
-  for (const campo of ["entradasLotes", "nascimentosLotes"]) for (const l of arr(estado[campo])) dataDoLote[String(l.codigo)] = String(l.data || "");
-  for (const l of arr(estado.saidasLotes)) for (const a of arr(l.animais)) { const c = String(a && a.chip || ""); if (c) (dataSaidaDoChip[c] = dataSaidaDoChip[c] || []).push(String(l.data || "")); }
-  const entradas = {}, codigosSemLote = {}, camposAnimal = {}, camposSaida = {};
-  let entradaIgualAoLote = 0, entradaDiferenteDoLote = 0, pesAntesNasc = 0, nPesAntesNasc = 0, pesAntesLote = 0, nPesAntesLote = 0, pesAntesSaidaAnterior = 0, nPesAntesSaidaAnterior = 0, saidaAnteriorDepoisDoLote = 0, nascDepoisDoLote = 0, nascIgualAoLote = 0, semPesagemNoLote = 0, maxPes = 0, com60 = 0, pesoZero = 0;
-  const mesesComPeso = { "2025-11": 0, "2026-05": 0, "2026-11": 0 }, pares = { "2025-11>2026-05": 0, "2026-05>2026-11": 0, "2025-11>2026-11": 0 };
-  for (const c of chips) {
-    const a = animais[c] || {};
-    for (const k of Object.keys(a)) conta(camposAnimal, k);
-    conta(entradas, String(a.entrada || "(vazio)"));
-    const cod = a.codigo == null ? "" : String(a.codigo), dl = cod ? dataDoLote[cod] : "";
-    if (cod && dl === undefined) conta(codigosSemLote, cod);
-    if (dl) { if (dl === a.entrada) entradaIgualAoLote++; else entradaDiferenteDoLote++; }
-    const ps = arr(a.pesagens).filter((p) => p && p.d);
-    if (ps.length > maxPes) maxPes = ps.length; if (ps.length >= 60) com60++;
-    if (ps.some((p) => !(p.p > 0))) pesoZero++;
-    if (a.nasc) { const n = ps.filter((p) => p.d < a.nasc).length; if (n) { pesAntesNasc++; nPesAntesNasc += n; } if (dl) { if (a.nasc > dl) nascDepoisDoLote++; else if (a.nasc === dl) nascIgualAoLote++; } }
-    if (dl) { const n = ps.filter((p) => p.d < dl).length; if (n) { pesAntesLote++; nPesAntesLote += n; } if (ps.length && !ps.some((p) => p.d === dl)) semPesagemNoLote++; }
-    const sa = (dataSaidaDoChip[c] || []).filter((d) => !a.saida || d < a.saida).sort();
-    if (sa.length) { const ult = sa[sa.length - 1]; const n = ps.filter((p) => p.d <= ult).length; if (n) { pesAntesSaidaAnterior++; nPesAntesSaidaAnterior += n; } if (dl && ult > dl) saidaAnteriorDepoisDoLote++; }
-    const meses = new Set(ps.filter((p) => p.p > 0).map((p) => p.d.slice(0, 7)));
-    for (const m of Object.keys(mesesComPeso)) if (meses.has(m)) mesesComPeso[m]++;
-    for (const k of Object.keys(pares)) { const [x, y] = k.split(">"); if (meses.has(x) && meses.has(y)) pares[k]++; }
-  }
-  for (const sd of arr(estado.saidas)) for (const k of Object.keys(sd || {})) conta(camposSaida, k);
-  const topo = (o, n) => Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, n).map(([k, v]) => k + ":" + v);
-  out.parte2 = { camposAnimal, camposSaida, entradasMaisComuns: topo(entradas, 12), entradasDiferentes: Object.keys(entradas).length, entradaIgualAoLote, entradaDiferenteDoLote, codigosQueNaoSaoLote: topo(codigosSemLote, 40),
-    nascDepoisDoLote, nascIgualAoLote, animaisComPesagemAntesDoNascimento: pesAntesNasc, pesagensAntesDoNascimento: nPesAntesNasc, animaisComPesagemAntesDoLote: pesAntesLote, pesagensAntesDoLote: nPesAntesLote, comPesagemSemSerNoDiaDoLote: semPesagemNoLote,
-    animaisComPesagemAteASaidaAnteriorDoChip: pesAntesSaidaAnterior, pesagensAteASaidaAnteriorDoChip: nPesAntesSaidaAnterior, saidaAnteriorDepoisDaDataDoLoteDoAnimal: saidaAnteriorDepoisDoLote, maiorNumeroDePesagens: maxPes, com60Pesagens: com60, comPesagemZero: pesoZero,
-    animaisComPesoNoMes: mesesComPeso, animaisComPesoNosDoisMeses: pares,
-    clienteDoPedido: arr(estado.cadastros).filter((c) => String(c && c.nome || "").trim().toUpperCase() === String((pedido.tablet || {}).comprador || "?").trim().toUpperCase()).map((c) => String(c.tipo || "").toUpperCase()), tiposDeCadastro: arr(estado.cadastros).reduce((o, c) => { conta(o, String(c && c.tipo || "(vazio)").toUpperCase()); return o; }, {}),
-    registrosPorTipo: arr(estado.log).reduce((o, e) => { conta(o, String(e && e.tipo || "")); return o; }, {}), registrosDeSaida: arr(estado.log).filter((e) => e && e.tipo === "saida").map((e) => ({ codigo: String(e.codigo || ""), codigoApp: String(e.codigoApp || ""), loteSaida: String(e.loteSaida || ""), n: e.n, semChip: arr(e.semChip).length })),
-    lotesDeSaidaComOrigem: arr(estado.saidasLotes).reduce((o, l) => { conta(o, String(l.origem || "(importado)")); return o; }, {}), envios: arr(estado.envios).length, iatfLotes: Object.keys(estado.iatf || {}).length, ultra: Object.keys(estado.ultra || {}).length,
-    tamanhoDoEstado: JSON.stringify(estado).length };
   return out;
 }
 
-// ===== ACERTO CURRAL x GERBOV (pedido de 29/12/2026): APLICAR =====
-// Faz o que o pedido manda e que da para fazer com os dados que vieram nele:
-//  1) as saidas 279 (morte), 280, 281 e 282 (venda) do GerBov passam a existir no Curral, com todos os chips, e cada animal fica com a
-//     saida do lote certo (os 122 que ainda estavam ativos saem; os 94 que sairam pelo tablet trocam para o lote do GerBov);
-//  2) os 4 lotes do tablet que tinham pego os numeros 279 a 282 viram T02, T03, T04 e T05 (codigo que nao e numero do GerBov): T02 e T03
-//     continuam inteiros (sem chip); T04 e T05 ficam so com os animais SEM CHIP (os com chip estao nas saidas do GerBov). O peso que o
-//     tablet pegou de cada animal com chip continua na pesagem do animal (28/12), fica anotado na lista do lote do GerBov (pesoTablet)
-//     e a lista original do tablet fica guardada no proprio lote T (campo "tablet");
-//  3) os 24 chips de teste (sem data de entrada e sem codigo) saem do cadastro e ficam guardados no arquivo (nao sao jogados fora);
-//  4) entram os 2 animais ativos da entrada 265 que faltavam;
-//  5) saida 72 passa da lista de ENTRADA para a de SAIDA; saida 106 e criada; os lotes 202, 207, 209 (nascimento) e 203, 208, 210
-//     (morte) ficam com a quantidade do GerBov (1, 2 e 1), como animais sem o numero do chip; a entrada 265 ganha o animal que faltava;
-//  6) os 10 lotes vazios que so existiam no Curral saem das listas e ficam guardados no arquivo.
-// So muda se TUDO conferir antes (do jeito que a conferencia achou) e so devolve "ok" se fechar no fim (2.236 ativos, IATF igual).
-// A resposta so tem contagens e codigos de lote.
-const GERBOV_FEITO = "acertoGerbov20261229";
-function gerbovAplica(estado, pedido, agora) {
-  if (estado[GERBOV_FEITO]) return { ok: true, jaFeito: true, em: String(estado[GERBOV_FEITO].em || "") };
-  const arr = (v) => (Array.isArray(v) ? v : []);
-  const animais = estado.animais || {};
-  const tem = (chip) => Object.prototype.hasOwnProperty.call(animais, chip);
-  const falha = (motivo, extra) => ({ erro: "os dados não estão como o esperado: " + motivo, ...(extra || {}) });
-  const umLote = (campo, cod) => { const ls = arr(estado[campo]).filter((l) => l && String(l.codigo) === String(cod)); return ls.length === 1 ? ls[0] : null; };
-  const semLote = (cod) => ["entradasLotes", "saidasLotes", "nascimentosLotes"].every((c) => !arr(estado[c]).some((l) => l && String(l.codigo) === String(cod)));
-  const vazio = (l) => !!l && (Number(l.qtd) || 0) === 0 && arr(l.animais).length === 0 && arr(l.semChip).length === 0;
-  // Data, motivo, cliente e peso de cada saida do GerBov (e o motivo e o cliente certos dos lotes do tablet) vem no pedido:
-  // este programa e aberto e nao leva nome de cliente escrito.
-  const G = pedido.lotes || {}, dados = pedido.saidas || {}, doTablet = pedido.tablet || {};
-  const ORDEM = ["279", "280", "281", "282"];
-  // ---------------- conferencias (nada e mudado antes de todas passarem) ----------------
-  if (ORDEM.some((c) => !Array.isArray(G[c])) || Object.keys(G).length !== 4) return falha("listas do pedido");
-  if (Object.keys(dados).length !== 4 || ORDEM.some((c) => { const d = dados[c]; return !d || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.data)) || typeof d.motivo !== "string" || !d.motivo || typeof d.comprador !== "string" || !(d.peso === null || (typeof d.peso === "number" && d.peso > 0 && d.peso < 3000)); })) return falha("dados das saídas no pedido");
-  if (typeof doTablet.motivo !== "string" || !doTablet.motivo || typeof doTablet.comprador !== "string" || !doTablet.comprador) return falha("dados dos lotes do tablet no pedido");
-  const pesagensNovas = ORDEM.reduce((s, c) => s + (dados[c].peso != null ? { "279": 1, "280": 52, "281": 53, "282": 16 }[c] : 0), 0);
-  const tablet = {};
-  for (const [cod, app, comChip, semChip] of [["279", "02", 0, 55], ["280", "03", 0, 51], ["281", "04", 45, 7], ["282", "05", 49, 6]]) {
-    const l = umLote("saidasLotes", cod);
-    if (!l || l.origem !== "tablet" || String(l.codigoApp || "") !== app || l.data !== "2026-12-28" || arr(l.animais).length !== comChip || arr(l.semChip).length !== semChip || (Number(l.qtd) || 0) !== comChip + semChip) return falha("lote " + cod + " do tablet");
-    tablet[cod] = l;
-  }
-  for (const t of ["T02", "T03", "T04", "T05"]) if (!semLote(t)) return falha("já existe o lote " + t);
-  const doGerbov = {}; for (const cod of ORDEM) for (const c of G[cod]) { if (doGerbov[c]) return falha("chip em duas listas do pedido"); doGerbov[c] = cod; }
-  const pesoTablet = {}, loteTablet = {};
-  for (const cod of ["281", "282"]) for (const a of tablet[cod].animais) { const c = String(a.chip); if (!doGerbov[c] || loteTablet[c] !== undefined) return falha("chip do lote " + cod + " do tablet fora das listas do GerBov"); pesoTablet[c] = a.peso; loteTablet[c] = cod; }
-  const esperado = { "279": [1, 0], "280": [52, 1], "281": [53, 0], "282": [16, 93] };   // [ativos, ja com saida pelo tablet]
-  for (const cod of ORDEM) {
-    let ativos = 0, sairam = 0;
-    for (const c of G[cod]) {
-      if (!tem(c)) return falha("animal do lote " + cod + " do GerBov fora do cadastro");
-      const a = animais[c];
-      if (!a.saida) { if (loteTablet[c] !== undefined) return falha("animal ativo que está em lote do tablet"); ativos++; }
-      else { if (a.saida !== "2026-12-28" || loteTablet[c] === undefined || String(a.saidaLote) !== loteTablet[c]) return falha("saída diferente da do tablet no lote " + cod); sairam++; }
-    }
-    if (ativos !== esperado[cod][0] || sairam !== esperado[cod][1]) return falha("contagem do lote " + cod + " do GerBov", { ativos, sairam });
-  }
-  if (arr(pedido.ativos282).length !== 16 || pedido.ativos282.some((c) => doGerbov[c] !== "282" || animais[c].saida)) return falha("os 16 ativos do lote 282");
-  const avulsas = arr(estado.saidas).filter((s) => s && loteTablet[String(s.chip)] !== undefined && String(s.codigo) === loteTablet[String(s.chip)]);
-  if (avulsas.length !== 94 || new Set(avulsas.map((s) => String(s.chip))).size !== 94) return falha("registro de saída dos 94 do tablet", { achados: avulsas.length });
-  const registros = arr(estado.log).filter((e) => e && e.tipo === "saida" && ORDEM.includes(String(e.loteSaida || "")));
-  if (registros.length !== 4 || new Set(registros.map((e) => String(e.loteSaida))).size !== 4) return falha("registros de envio das 4 saídas do tablet", { achados: registros.length });
-  // chips de teste: sem data de entrada e sem codigo
-  const chips = Object.keys(animais);
-  const teste = chips.filter((c) => { const a = animais[c] || {}; return !a.entrada && (a.codigo == null || a.codigo === ""); });
-  const daLista = new Set(pedido.teste);
-  if (daLista.size !== 23 || teste.length !== 24 || teste.filter((c) => daLista.has(c)).length !== 23) return falha("chips de teste", { achados: teste.length });
-  const outro = teste.filter((c) => !daLista.has(c));
-  if (outro.length !== 1 || outro[0].length !== 15 || doGerbov[outro[0]]) return falha("o 24º chip de teste");
-  if (teste.some((c) => animais[c].saida || arr(animais[c].pesagens).length || animais[c].sexo || animais[c].nasc || animais[c].raca)) return falha("chip de teste com dados de animal");
-  const nasListas = new Set(); for (const campo of ["entradasLotes", "saidasLotes", "nascimentosLotes"]) for (const l of arr(estado[campo])) for (const a of arr(l && l.animais)) nasListas.add(String(a && a.chip));
-  if (teste.some((c) => nasListas.has(c))) return falha("chip de teste em lista de lote");
-  if (teste.some((c) => Object.values(estado.iatf || {}).some((l) => arr(l && l.animais).includes(c)))) return falha("chip de teste em lote do IATF");
-  // os 2 que faltam, entrada 265
-  const l265 = umLote("entradasLotes", "265");
-  if (!l265 || l265.data !== "2026-11-17" || arr(l265.animais).length !== 63 || (Number(l265.qtd) || 0) !== 63 || arr(l265.semChip).length) return falha("entrada 265");
-  if (arr(pedido.novos).length !== 2 || pedido.novos.some((n) => tem(n.chip) || doGerbov[n.chip] || daLista.has(n.chip))) return falha("os 2 animais que faltam já estão no cadastro");
-  const na265 = pedido.novos.map((n) => l265.animais.some((a) => String(a.chip) === n.chip));
-  if (na265[0] !== true || na265[1] !== false) return falha("os 2 animais na lista da entrada 265");
-  // lotes vazios que so existem no Curral
-  const vazios = [["entradasLotes", "1"], ["entradasLotes", "10"], ["entradasLotes", "41"], ["entradasLotes", "239"], ["entradasLotes", "241"], ["saidasLotes", "24"], ["saidasLotes", "25"], ["saidasLotes", "113"], ["saidasLotes", "114"], ["saidasLotes", "192"]];
-  for (const [campo, cod] of vazios) {
-    if (!vazio(umLote(campo, cod))) return falha("lote vazio " + cod);
-    if (chips.some((c) => String(animais[c].codigo == null ? "" : animais[c].codigo) === cod || String(animais[c].saidaLote == null ? "" : animais[c].saidaLote) === cod)) return falha("animal usando o lote vazio " + cod);
-  }
-  // lotes que ficam com a quantidade do GerBov (animais sem o numero do chip); as datas tem que ser as do GerBov
-  const semChipGerbov = [["nascimentosLotes", "202", 1, "2026-08-19"], ["nascimentosLotes", "207", 2, "2026-07-20"], ["nascimentosLotes", "209", 1, "2026-08-21"], ["saidasLotes", "203", 1, "2026-08-19"], ["saidasLotes", "208", 2, "2026-07-25"], ["saidasLotes", "210", 1, "2026-08-21"]];
-  for (const [campo, cod, , data] of semChipGerbov) { const l = umLote(campo, cod); if (!vazio(l) || l.data !== data) return falha("lote " + cod); }
-  const l72 = umLote("entradasLotes", "72");
-  if (!l72 || l72.data !== "2025-10-20" || arr(l72.animais).length !== 1 || (Number(l72.qtd) || 0) !== 1 || tem(String(l72.animais[0].chip)) || arr(estado.saidasLotes).some((l) => l && String(l.codigo) === "72") || arr(estado.nascimentosLotes).some((l) => l && String(l.codigo) === "72")) return falha("lote 72");
-  if (!semLote("106")) return falha("o lote 106 já existe");
-  const ativosAntes = chips.filter((c) => !animais[c].saida).length;
-  if (chips.length !== 2474 || ativosAntes !== 2380) return falha("total de animais", { animais: chips.length, ativos: ativosAntes });
-  const iatfAntes = JSON.stringify([estado.iatf || {}, estado.ultra || {}]);
-  const pesagensAntes = chips.reduce((s, c) => s + arr(animais[c].pesagens).length, 0);
-  const pesagemDeVerdade = (x) => !!x && Number(x.p) > 0;
-  const fotoPesagens = {}; for (const c of chips) fotoPesagens[c] = arr(animais[c].pesagens).filter(pesagemDeVerdade).map((x) => String(x.d) + "|" + Number(x.p));
-  const semChipAntes = ORDEM.reduce((s, c) => s + tablet[c].semChip.length, 0), pesoSemChipAntes = ORDEM.reduce((s, c) => s + tablet[c].semChip.reduce((x, p) => x + (Number(p) || 0), 0), 0);
+// HISTORICO DE UM CHIP: os animais que ja usaram o chip, com entrada, saida e pesagens de cada um.
+function historicoDoChip(estado, chip) {
+  const info = animaisDosChips(estado, chip).get(chip);
+  if (!info) return null;
+  return {
+    chip,
+    animais: info.animais.map((x, i) => {
+      const f = x.ficha || {};
+      return { n: i + 1, entrada: x.entrada, loteEntrada: x.loteEntrada, motivoEntrada: x.motivoEntrada, nasceu: x.nasceu, pesoEntrada: x.pesoEntrada,
+        saida: x.saida, loteSaida: x.loteSaida, motivoSaida: x.motivoSaida, pesoSaida: x.pesoSaida, noRebanho: !x.saida && info.atual === x, semSaida: !!x.semSaida, ate: x.ate || "",
+        sexo: f.sexo || "", raca: f.raca || "", nasc: f.nasc || "", pesagens: x.pesagens };
+    }),
+    depoisDaSaida: info.depoisDaSaida,
+  };
+}
 
-  // ---------------- daqui para baixo muda ----------------
-  const rel = { tablet: {}, gerbov: {}, teste: {}, novos: 0, lotes: {} };
-  // 2) os lotes do tablet viram T02..T05
-  const nomes = { "279": "T02", "280": "T03", "281": "T04", "282": "T05" };
-  for (const cod of ORDEM) {
-    const l = tablet[cod], novo = nomes[cod];
-    l.tablet = { codigoAntes: cod, qtd: Number(l.qtd) || 0, comChip: arr(l.animais).length, semChip: arr(l.semChip).length };
-    l.codigo = novo; l.motivo = doTablet.motivo; l.comprador = doTablet.comprador;
-    if (arr(l.animais).length) {
-      const para = Array.from(new Set(l.animais.map((a) => doGerbov[String(a.chip)]))).sort();
-      l.obs = ("LOTE " + l.codigoApp + " DO TABLET: " + l.tablet.qtd + " CAB. — OS " + l.tablet.comChip + " COM CHIP ESTÃO " + (para.length > 1 ? "NAS SAÍDAS " + para.join(" E ") : "NA SAÍDA " + para[0]) + " DO GERBOV; AQUI FICAM OS " + l.tablet.semChip + " SEM CHIP").slice(0, 200);
-      l.tablet.animais = l.animais;      // a lista que o tablet mandou (chip e peso de cada um) continua guardada
-      l.animais = []; l.qtd = arr(l.semChip).length;
+// ===== GANHO DE PESO ENTRE DUAS PESAGENS GERAIS (a cada 6 meses) =====
+// ini e fim: os meses (aaaa-mm) das duas pesagens gerais. O peso do mes e a ultima pesagem do animal naquele mes. Para cada ANIMAL
+// (nao para cada chip):
+//  a) pesado no inicio e no fim ............... fim - inicio
+//  b) pesado no inicio e saiu no periodo ....... peso da saida - inicio (se morreu ou saiu sem peso: ate a ultima pesagem dele)
+//  c) entrou no periodo e pesado no fim ........ fim - peso de entrada (sem peso de entrada ou de nascimento: a primeira pesagem)
+//  d) entrou e saiu no periodo ................. saida - entrada
+// Quem estava no rebanho e nao foi pesado no inicio (ou nao foi pesado no fim) fica fora da conta, e a resposta diz quantos.
+function ganhoDePeso(estado, ini, fim) {
+  const mes = (d) => String(d).slice(0, 7);
+  const dias = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+  const mapa = animaisDosChips(estado);
+  // meses com pesagem (quantos animais em cada um) e os periodos de 6 em 6 meses, a partir do mes com mais animais pesados
+  const porMes = {};
+  for (const info of mapa.values()) for (const x of info.animais) { let ult = ""; const P = x.pesagens; for (let i = 0; i < P.length; i++) { const m = P[i].d.slice(0, 7); if (m !== ult) { porMes[m] = (porMes[m] || 0) + 1; ult = m; } } }
+  const meses = Object.keys(porMes).sort().map((m) => ({ mes: m, animais: porMes[m] }));
+  const menos6 = (m) => { let a = Number(m.slice(0, 4)), b = Number(m.slice(5, 7)) - 6; if (b < 1) { b += 12; a--; } return a + "-" + String(b).padStart(2, "0"); };
+  const mais6 = (m) => { let a = Number(m.slice(0, 4)), b = Number(m.slice(5, 7)) + 6; if (b > 12) { b -= 12; a++; } return a + "-" + String(b).padStart(2, "0"); };
+  const sugestoes = [];
+  if (meses.length) {
+    const maior = meses.reduce((x, y) => (y.animais >= x.animais ? y : x));
+    const geral = (m) => (porMes[m] || 0) >= 0.25 * maior.animais;      // mes de pesagem geral: pelo menos 1/4 do mes com mais animais
+    let m = maior.mes;
+    while (geral(menos6(m))) { sugestoes.unshift([menos6(m), m]); m = menos6(m); }
+    m = maior.mes;
+    while (geral(mais6(m))) { sugestoes.push([m, mais6(m)]); m = mais6(m); }
+  }
+  const mesOk = (m) => typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+  if (!mesOk(ini) || !mesOk(fim)) { const s = sugestoes[sugestoes.length - 1]; if (!s) return { ok: true, ini: "", fim: "", meses, sugestoes, linhas: [], fora: {}, estranhas: [], sairamSemPesagem: 0 }; ini = s[0]; fim = s[1]; }
+  if (ini >= fim) return { erro: "O MÊS DO INÍCIO TEM QUE SER ANTES DO MÊS DO FIM" };
+  const faixa = (nasc, em) => {
+    if (!dataValida(nasc) || !dataValida(em)) return "";
+    let m = (Number(em.slice(0, 4)) - Number(nasc.slice(0, 4))) * 12 + (Number(em.slice(5, 7)) - Number(nasc.slice(5, 7)));
+    if (Number(em.slice(8, 10)) < Number(nasc.slice(8, 10))) m--;
+    if (m < 0) m = 0;
+    return m <= 12 ? "0 A 12 MESES" : (m <= 24 ? "13 A 24 MESES" : (m <= 36 ? "25 A 36 MESES" : "MAIS DE 36 MESES"));
+  };
+  const linhas = [], fora = {}, estranhas = [];
+  const deFora = (k) => { fora[k] = (fora[k] || 0) + 1; };
+  const comEstranha = new Set();
+  const estranha = (chip, n, motivo, a, b) => { comEstranha.add(chip + "|" + n); if (estranhas.length < 1500) estranhas.push({ chip, n, motivo, d1: a ? a.d : "", p1: a ? a.p : null, d2: b ? b.d : "", p2: b ? b.p : null }); };
+  let sairamSemPesagem = 0;
+  for (const [chip, info] of mapa) {
+    for (let n = 0; n < info.animais.length; n++) {
+      const x = info.animais[n], P = x.pesagens, f = x.ficha || {};
+      // Para nao contar o mesmo tempo em dois periodos: quem SAIU ate o mes do inicio e do periodo anterior.
+      const saiu = !!(x.saida && mes(x.saida) > ini && mes(x.saida) <= fim);
+      if (!P.length) {
+        // sem pesagem guardada: so da para medir quem ENTROU e SAIU no periodo com o peso nos dois lotes (entrada e saida)
+        const entrouNoPeriodo = !!(x.entrada && mes(x.entrada) >= ini && mes(x.entrada) <= fim);
+        if (saiu && entrouNoPeriodo && x.pesoEntrada != null && x.pesoSaida != null && x.saida > x.entrada) {
+          const dd = dias(x.entrada, x.saida), ganho = Math.round((x.pesoSaida - x.pesoEntrada) * 1000) / 1000;
+          linhas.push({ chip, n: n + 1, de: info.animais.length, caso: "d", sexo: String(f.sexo || ""), raca: String(f.raca || ""), nasc: String(f.nasc || ""), faixa: faixa(f.nasc, x.saida), lote: x.loteEntrada || "",
+            dI: x.entrada, pI: x.pesoEntrada, oI: x.nasceu ? "PESO DE NASCIMENTO" : "PESO DE ENTRADA", dF: x.saida, pF: x.pesoSaida, oF: "PESO DA SAÍDA", ganho, dias: dd, saida: x.saida, motivoSaida: x.motivoSaida, estranha: Math.abs(ganho) > 40 && (Math.abs(ganho / dd) > 2.5 || -ganho > 0.25 * x.pesoEntrada) });
+        } else if (saiu) sairamSemPesagem++;
+        continue;
+      }
+      // pesagens estranhas deste animal, dentro do periodo
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i]; if (mes(p.d) < ini || mes(p.d) > fim) continue;
+        if (p.p < 15 || p.p > 1300) estranha(chip, n + 1, "PESO FORA DO NORMAL", p, null);
+        if (dataValida(f.nasc) && p.d < f.nasc) estranha(chip, n + 1, "PESAGEM ANTES DO NASCIMENTO", p, null);
+        if (i > 0) {
+          const q = P[i - 1], dd = dias(q.d, p.d), dif = p.p - q.p;
+          if (dd > 0 && dif > 40 && dif / dd > 2.5) estranha(chip, n + 1, "GANHOU PESO DEMAIS ENTRE DUAS PESAGENS", q, p);
+          else if (dd > 0 && dif < -40 && (dif / dd < -2.5 || -dif > 0.25 * q.p)) estranha(chip, n + 1, "PERDEU PESO DEMAIS ENTRE DUAS PESAGENS", q, p);
+        }
+      }
+      if (x.saida && mes(x.saida) <= ini) continue;
+      let pA = null, pB = null;                            // o peso do mes e a ultima pesagem do animal naquele mes
+      for (let i = 0; i < P.length; i++) { const m = P[i].d.slice(0, 7); if (m === ini) pA = P[i]; else if (m === fim) pB = P[i]; }
+      // peso final de quem saiu: a pesagem do dia da saida (peso pego na balanca), senao o peso do lote de saida, senao a ultima pesagem
+      const naSaida = () => { const noDia = P.filter((p) => p.d === x.saida).pop(); if (noDia) return { d: noDia.d, p: noDia.p, o: "PESO DA SAÍDA" }; if (x.pesoSaida != null) return { d: x.saida, p: x.pesoSaida, o: "PESO DA SAÍDA" }; const u = P[P.length - 1]; return { d: u.d, p: u.p, o: "ÚLTIMA PESAGEM" }; };
+      // peso de entrada: o do lote de entrada (ou de nascimento), senao a pesagem do dia da entrada, senao a primeira pesagem
+      const naEntrada = () => { if (x.pesoEntrada != null) return { d: x.entrada, p: x.pesoEntrada, o: x.nasceu ? "PESO DE NASCIMENTO" : "PESO DE ENTRADA" }; const noDia = P.filter((p) => p.d === x.entrada)[0]; if (noDia) return { d: noDia.d, p: noDia.p, o: x.nasceu ? "PESO DE NASCIMENTO" : "PESO DE ENTRADA" }; return { d: P[0].d, p: P[0].p, o: "PRIMEIRA PESAGEM" }; };
+      let caso = "", I = null, F = null;
+      if (pA) {
+        I = { d: pA.d, p: pA.p, o: "PESAGEM" };
+        if (saiu) { caso = "b"; F = naSaida(); }
+        else if (pB && pB.d > pA.d) { caso = "a"; F = { d: pB.d, p: pB.p, o: "PESAGEM" }; }
+        else { deFora("PESADO NO INÍCIO, SEM PESAGEM NO FIM"); continue; }
+      } else {
+        const entrou = !!(x.entrada && mes(x.entrada) >= ini && mes(x.entrada) <= fim);
+        if (!entrou) { if (pB || saiu || P.some((p) => mes(p.d) >= ini && mes(p.d) <= fim)) deFora("JÁ ESTAVA NO REBANHO, SEM PESAGEM NO INÍCIO"); continue; }
+        I = naEntrada();
+        if (saiu) { caso = "d"; F = naSaida(); }
+        else if (pB) { caso = "c"; F = { d: pB.d, p: pB.p, o: "PESAGEM" }; }
+        else { if (mes(x.entrada) < fim) deFora("ENTROU NO PERÍODO, SEM PESAGEM NO FIM"); continue; }   // entrou no mes do fim sem pesagem: e do proximo periodo
+      }
+      if (F.d < I.d) { deFora("DATAS FORA DE ORDEM"); estranha(chip, n + 1, "PESO FINAL COM DATA ANTES DO PESO INICIAL", F, I); continue; }
+      const dd = dias(I.d, F.d), ganho = Math.round((F.p - I.p) * 1000) / 1000;
+      // peso inicial e final no mesmo dia (uma pesagem so): nao da para medir ganho
+      if (dd <= 0) { deFora(pA ? "SAIU NO PERÍODO SEM PESO DEPOIS DA PESAGEM DO INÍCIO" : "ENTROU NO PERÍODO E SÓ TEM UMA PESAGEM (SEM PESO DE ENTRADA)"); continue; }
+      const esq = Math.abs(ganho) > 40 && (Math.abs(ganho / dd) > 2.5 || -ganho > 0.25 * I.p);
+      linhas.push({ chip, n: n + 1, de: info.animais.length, caso, sexo: String(f.sexo || ""), raca: String(f.raca || ""), nasc: String(f.nasc || ""), faixa: faixa(f.nasc, F.d),
+        lote: x.loteEntrada || "", dI: I.d, pI: I.p, oI: I.o, dF: F.d, pF: F.p, oF: F.o, ganho, dias: dd, saida: saiu ? x.saida : "", motivoSaida: saiu ? x.motivoSaida : "", estranha: esq });
     }
-    rel.tablet[novo] = { eraOLote: cod, qtd: l.qtd, semChip: arr(l.semChip).length, comChipQueForamProGerbov: l.tablet.comChip };
   }
-  for (const e of registros) { const novo = nomes[String(e.loteSaida)]; e.codigo = novo; e.loteSaida = novo; }
-  // 1) as saidas do GerBov
-  if (!Array.isArray(estado.saidasLotes)) estado.saidasLotes = [];
-  let zerosTrocados = 0;
-  for (const cod of ORDEM) {
-    const d = dados[cod];
-    const lista = G[cod].map((c) => { const o = { chip: c, peso: d.peso != null ? d.peso : (pesoTablet[c] != null ? pesoTablet[c] : null) }; if (pesoTablet[c] != null) o.pesoTablet = pesoTablet[c]; return o; });
-    const ativos = G[cod].filter((c) => !animais[c].saida);
-    const antes = {};
-    for (const c of ativos) { const r = animais[c]; antes[c] = { codigo: r.codigo || "", comprador: r.comprador || "", responsavel: r.responsavel || "", obs: r.obs || "" }; }
-    // A CONTAGEM SIMPLES de 28/12 (sem balanca) deixou em alguns destes animais uma "pesagem" de 0 kg no dia da saida. Pesagem de
-    // 0 kg nao existe; no lugar dela entra o peso de venda do GerBov (so quando o GerBov tem o peso, e so em quem sai agora).
-    let zeros = 0;
-    if (d.peso != null) for (const c of ativos) { const r = animais[c]; if (!Array.isArray(r.pesagens)) continue; const fica = r.pesagens.filter((x) => !(x && x.d === d.data && !pesagemDeVerdade(x))); zeros += r.pesagens.length - fica.length; r.pesagens = fica; }
-    zerosTrocados += zeros;
-    // a mesma baixa de sempre (marca a saida, registra em "saidas" e a pesagem do dia, se tiver peso)
-    aplicarManejo(estado, { tipo: "saida", data: d.data, codigo: cod, motivo: d.motivo, comprador: d.comprador, animais: ativos.map((c) => (d.peso != null ? { chip: c, peso: d.peso } : { chip: c })) });
-    for (const c of ativos) { const r = estado.animais[c]; r.saidaLote = cod; r.antesSaida = antes[c]; }
-    // quem ja tinha saido pelo tablet: a saida passa a ser a do lote do GerBov (a pesagem do tablet continua no animal)
-    let trocados = 0;
-    for (const c of G[cod]) {
-      if (antes[c]) continue;
-      const r = estado.animais[c];
-      r.saidaLote = cod; r.codigo = cod; if (d.comprador) r.comprador = d.comprador;
-      trocados++;
-    }
-    for (const s of avulsas) if (doGerbov[String(s.chip)] === cod) { s.codigo = cod; if (d.comprador) s.comprador = d.comprador; }
-    estado.saidasLotes.push({ codigo: cod, data: d.data, motivo: d.motivo, qtd: lista.length, comprador: d.comprador, animais: lista, responsavel: "", obs: "", origem: "gerbov", ts: agora });
-    rel.gerbov[cod] = { animais: lista.length, deramSaidaAgora: ativos.length, trocaramDoTablet: trocados, comPesoDoTablet: lista.filter((a) => a.pesoTablet != null).length, pesagemZeroTrocadaPeloPesoDeVenda: zeros };
-    if (d.peso != null && ativos.some((c) => !arr(estado.animais[c].pesagens).some((x) => x && x.d === d.data && Number(x.p) === d.peso))) return falha("peso de venda do lote " + cod + " fora da pesagem do animal");
-  }
-  // 3) chips de teste: para o arquivo
-  if (!estado.arquivo || typeof estado.arquivo !== "object") estado.arquivo = {};
-  if (!estado.arquivo.animais || typeof estado.arquivo.animais !== "object") estado.arquivo.animais = {};
-  if (!Array.isArray(estado.arquivo.lotes)) estado.arquivo.lotes = [];
-  const comUltra = (c) => arr(estado.ultra && estado.ultra[c]).length > 0;
-  rel.teste = { arquivados: teste.length, daLista: 23, achadoPelaRegra: 1, comUltrassomGuardado: teste.filter(comUltra).length, o24TemUltrassom: comUltra(outro[0]) };
-  for (const c of teste) { estado.arquivo.animais[c] = Object.assign({}, estado.animais[c], { arquivadoEm: agora, arquivadoPor: "CHIP DE TESTE (ACERTO COM O GERBOV, 29/12/2026)" }); delete estado.animais[c]; }
-  // 4) os 2 animais que faltavam (entrada 265, ajuste de estoque, PERDEU CHIP)
-  for (const n of pedido.novos) {
-    const r = { entrada: l265.data, saida: "", peso: null, motivo: "AJUSTE DE ESTOQUE", sexo: n.sexo, raca: n.raca, codigo: "265", fornecedor: "", obs: "PERDEU CHIP", pesagens: [] };
-    if (n.nasc) r.nasc = n.nasc; else r.idade = "0 A 12 MESES";      // sem data de nascimento no pedido: fica a faixa que o GerBov mostra
-    estado.animais[n.chip] = r;
-    if (!l265.animais.some((a) => String(a.chip) === n.chip)) l265.animais.push({ chip: n.chip, peso: null });
-    rel.novos++;
-  }
-  l265.qtd = l265.animais.length;
-  rel.lotes["265"] = l265.qtd;
-  // 6) lotes vazios que so existem no Curral: para o arquivo
-  for (const [campo, cod] of vazios) {
-    const l = umLote(campo, cod);
-    estado.arquivo.lotes.push(Object.assign({}, l, { lista: campo, arquivadoEm: agora, arquivadoPor: "LOTE VAZIO QUE NÃO EXISTE NO GERBOV (ACERTO DE 29/12/2026)" }));
-    estado[campo] = estado[campo].filter((x) => x !== l);
-  }
-  rel.lotes.vaziosArquivados = vazios.length;
-  // 5) saida 72 vai para a lista de SAIDA; saida 106 e criada; lotes com a quantidade do GerBov
-  estado.entradasLotes = estado.entradasLotes.filter((x) => x !== l72);
-  estado.saidasLotes.push(l72);
-  estado.saidasLotes.push({ codigo: "106", data: "2026-02-03", motivo: "CONFINAMENTO", qtd: 1, comprador: "", animais: [], semChip: [0], responsavel: "", obs: "GERBOV: 1 ANIMAL — FALTA O NÚMERO DO CHIP", origem: "gerbov", ts: agora });
-  for (const [campo, cod, n] of semChipGerbov) { const l = umLote(campo, cod); l.semChip = Array.from({ length: n }, () => 0); l.qtd = n; l.obs = "GERBOV: " + n + (n === 1 ? " ANIMAL" : " ANIMAIS") + " — FALTA O NÚMERO DO CHIP"; rel.lotes[cod] = n; }
-  rel.lotes["72"] = "passou para a lista de saída"; rel.lotes["106"] = 1;
-  // ---------------- conferencia do resultado (se nao fechar, quem chamou nao grava) ----------------
-  const depois = Object.keys(estado.animais);
-  const ativosFim = depois.filter((c) => !estado.animais[c].saida);
-  if (depois.length !== 2474 - 24 + 2 || ativosFim.length !== 2236) return falha("o total no fim", { animais: depois.length, ativos: ativosFim.length });
-  for (const cod of ORDEM) if (G[cod].some((c) => String(estado.animais[c].saidaLote) !== cod || estado.animais[c].saida !== dados[cod].data || String(estado.animais[c].codigo) !== cod)) return falha("saída do lote " + cod + " no fim");
-  if (arr(estado.saidas).filter((s) => s && ORDEM.includes(String(s.codigo)) && doGerbov[String(s.chip)] === String(s.codigo)).length !== 216) return falha("registro de saída no fim");
-  if (JSON.stringify([estado.iatf || {}, estado.ultra || {}]) !== iatfAntes) return falha("o IATF mudou");
-  // nenhuma pesagem a menos: as de antes continuam e entram as do peso de venda do GerBov (so nos animais que sairam agora)
-  const pesagensFim = depois.reduce((s, c) => s + arr(estado.animais[c].pesagens).length, 0);
-  if (pesagensFim !== pesagensAntes + pesagensNovas - zerosTrocados) return falha("pesagens no fim", { antes: pesagensAntes, depois: pesagensFim, zerosTrocados });
-  for (const c of depois) { if (!fotoPesagens[c] || !fotoPesagens[c].length) continue; const agoraTem = new Set(arr(estado.animais[c].pesagens).map((x) => String(x.d) + "|" + Number(x.p))); if (fotoPesagens[c].some((k) => !agoraTem.has(k))) return falha("pesagem de antes que sumiu"); }
-  if (Object.keys(pesoTablet).some((c) => !arr(estado.animais[c].pesagens).some((x) => x && x.d === "2026-12-28" && Number(x.p) === Number(pesoTablet[c])))) return falha("peso do tablet fora da pesagem do animal");
-  const ts = ["T02", "T03", "T04", "T05"].map((t) => umLote("saidasLotes", t));
-  if (ts.some((l) => !l) || ts.reduce((s, l) => s + l.semChip.length, 0) !== semChipAntes || ts.reduce((s, l) => s + l.semChip.reduce((x, p) => x + (Number(p) || 0), 0), 0) !== pesoSemChipAntes) return falha("pesos dos animais sem chip do tablet");
-  for (const campo of ["entradasLotes", "saidasLotes", "nascimentosLotes"]) { const cs = arr(estado[campo]).map((l) => String(l.codigo)); if (new Set(cs).size !== cs.length) return falha("código repetido em " + campo); if (arr(estado[campo]).some((l) => (Number(l.qtd) || 0) !== arr(l.animais).length + arr(l.semChip).length)) return falha("quantidade diferente da lista em " + campo); }
-  const cont = (campo) => arr(estado[campo]).length, soma = (campo) => arr(estado[campo]).reduce((s, l) => s + (Number(l.qtd) || 0), 0);
-  const ehT = (l) => /^T\d+$/.test(String(l.codigo));
-  const meses = (nasc) => { const p = String(nasc || "").split("-"); if (p.length !== 3) return null; let m = (2026 - Number(p[0])) * 12 + (12 - Number(p[1])); if (29 < Number(p[2])) m--; return isNaN(m) ? null : Math.max(0, m); };
-  const faixas = {};
-  for (const c of ativosFim) { const a = estado.animais[c]; const s = a.sexo === "MACHO" ? "machos" : (a.sexo === "FÊMEA" ? "femeas" : "semSexo"); const m = meses(a.nasc); const f = m == null ? "semNascimento" : (m <= 12 ? "0a12" : (m <= 24 ? "13a24" : (m <= 36 ? "25a36" : "mais36"))); if (!faixas[s]) faixas[s] = { total: 0 }; faixas[s].total++; faixas[s][f] = (faixas[s][f] || 0) + 1; }
-  rel.fim = { animais: depois.length, ativos: ativosFim.length, comSaida: depois.length - ativosFim.length, ativosPorSexoEIdade: faixas,
-    entradas: { lotes: cont("entradasLotes"), animais: soma("entradasLotes") }, nascimentos: { lotes: cont("nascimentosLotes"), animais: soma("nascimentosLotes") },
-    saidas: { lotes: cont("saidasLotes"), animais: soma("saidasLotes"), lotesT: arr(estado.saidasLotes).filter(ehT).length, animaisNosLotesT: arr(estado.saidasLotes).filter(ehT).reduce((s, l) => s + (Number(l.qtd) || 0), 0) },
-    pesagens: { antes: pesagensAntes, depois: pesagensFim, novasComOPesoDeVenda: pesagensNovas, zeroTrocadaPeloPesoDeVenda: zerosTrocados }, arquivo: { animais: Object.keys(estado.arquivo.animais).length, lotes: estado.arquivo.lotes.length } };
-  estado[GERBOV_FEITO] = { em: agora };
-  return { ok: true, relatorio: rel };
+  for (const l of linhas) if (comEstranha.has(l.chip + "|" + l.n)) l.estranha = true;      // animal com pesagem estranha no periodo
+  linhas.sort((a, b) => (a.caso < b.caso ? -1 : a.caso > b.caso ? 1 : (a.chip < b.chip ? -1 : a.chip > b.chip ? 1 : a.n - b.n)));
+  return { ok: true, ini, fim, meses, sugestoes, linhas, fora, estranhas, sairamSemPesagem };
+}
+
+// Proximo codigo de lote de SAIDA mandada pelo TABLET: T + numero (T06, T07...). Nao usa a numeracao dos lotes do GerBov (283, 284...):
+// o GerBov ainda vai usar esses numeros, e um lote do tablet nao pode ficar com o numero de um lote do GerBov.
+function proximoCodigoTablet(estado) {
+  let maior = 0;
+  const olha = (l) => { const m = /^T(\d{1,6})$/.exec(String(l && l.codigo != null ? l.codigo : "").trim().toUpperCase()); if (m) { const n = parseInt(m[1], 10); if (n > maior) maior = n; } };
+  for (const campo of ["entradasLotes", "saidasLotes", "nascimentosLotes"]) for (const l of (Array.isArray(estado[campo]) ? estado[campo] : [])) olha(l);
+  for (const l of ((estado.arquivo && Array.isArray(estado.arquivo.lotes)) ? estado.arquivo.lotes : [])) olha(l);   // numero de lote T guardado no arquivo tambem nao volta a ser usado
+  return "T" + String(maior + 1).padStart(2, "0");
 }
 
 export default {
@@ -1361,7 +1346,13 @@ export default {
         const compradorAntes = String(l.comprador || "");
         if (c.comprador != null) l.comprador = String(c.comprador);
         // Lote de SAIDA do tablet pode ter animal SEM CHIP (so o peso, em semChip): eles continuam no lote e na quantidade.
-        if (Array.isArray(c.animais)) { l.animais = normalizaAnimais(c.animais); l.qtd = l.animais.length + (Array.isArray(l.semChip) ? l.semChip.length : 0); }
+        if (Array.isArray(c.animais)) {
+          const doTablet = {};   // peso que o tablet pegou de cada animal (lotes de saida do GerBov): continua guardado ao editar
+          for (const a of (Array.isArray(l.animais) ? l.animais : [])) if (a && a.pesoTablet != null) doTablet[a.chip] = a.pesoTablet;
+          l.animais = normalizaAnimais(c.animais);
+          for (const a of l.animais) if (doTablet[a.chip] != null) a.pesoTablet = doTablet[a.chip];
+          l.qtd = l.animais.length + (Array.isArray(l.semChip) ? l.semChip.length : 0);
+        }
         else if (c.qtd != null) l.qtd = Number(c.qtd) || 0;
         if (fonte === "saida" && String(l.comprador || "") !== compradorAntes) aplicarClienteNosAnimaisDoLote(estado, l);
         await salvar(env, fazenda, estado);
@@ -1379,35 +1370,21 @@ export default {
       return json({ erro: "fonte inválida" }, 400);
     }
 
-    // ACERTO CURRAL x GERBOV (pedido de 29/12/2026) — rotina temporaria: confere (so leitura), simula e aplica. So contagens na resposta.
-    if (request.method === "POST" && url.pathname === "/curral/acerto-gerbov") {
+    // GANHO DE PESO entre duas pesagens gerais (aba GANHO 6 MESES): a conta por ANIMAL, com as linhas pro Excel.
+    if (request.method === "GET" && url.pathname === "/curral/ganho") {
       if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
-      const texto = await request.text();
-      if (!(await gerbovPedidoOk(texto))) return json({ erro: "pedido diferente do preparado" }, 400);
-      const pedido = JSON.parse(texto);
-      const fazenda = fazendaDe(url, null);
-      const estado = await carregar(env, fazenda);
-      const modo = url.searchParams.get("modo") || "conferir";
-      if (modo === "conferir") return json(gerbovConfere(estado, pedido));
-      // "simular" faz tudo numa copia e NAO grava; "aplicar" guarda antes uma copia inteira do estado (90 dias) e so entao grava.
-      if (modo === "simular" || modo === "aplicar") {
-        const bruto = await env.SYNC.get("estado:" + fazenda);
-        if (!bruto) return json({ erro: "sem dados" }, 404);
-        const est = JSON.parse(bruto);
-        if (!est.iatf) est.iatf = {};
-        if (!Array.isArray(est.log)) est.log = [];
-        if (!Array.isArray(est.saidas)) est.saidas = [];
-        const agora = new Date().toISOString();
-        const r = gerbovAplica(est, pedido, agora);
-        if (!r.ok) return json(Object.assign({ modo, gravou: false }, r), 409);
-        if (r.jaFeito || modo === "simular") return json(Object.assign({ modo, gravou: false }, r));
-        const copia = "copia:" + fazenda + ":antes-acerto-gerbov:" + agora;
-        await env.SYNC.put(copia, bruto, { expirationTtl: 90 * 24 * 3600 });
-        if ((await env.SYNC.get(copia)) !== bruto) return json({ erro: "a cópia de segurança não conferiu; nada foi mudado" }, 500);
-        await salvar(env, fazenda, est);
-        return json(Object.assign({ modo, gravou: true, copia: { guardada: true, tamanho: bruto.length, dias: 90 } }, r));
-      }
-      return json({ erro: "modo inválido" }, 400);
+      const estado = await carregar(env, fazendaDe(url, null));
+      const r = ganhoDePeso(estado, String(url.searchParams.get("ini") || ""), String(url.searchParams.get("fim") || ""));
+      return json(r, r.ok ? 200 : 400);
+    }
+    // HISTORICO DO CHIP: os animais que ja usaram o chip, cada um com a entrada, a saida e as pesagens dele.
+    if (request.method === "GET" && url.pathname === "/curral/chip-historico") {
+      if (!env.SYNC) return json({ erro: "armazenamento indisponível" }, 503);
+      const chip = String(url.searchParams.get("chip") || "").replace(/\D/g, "");
+      if (chip.length < 8) return json({ erro: "DIGITE O NÚMERO DO CHIP" }, 400);
+      const h = historicoDoChip(await carregar(env, fazendaDe(url, null)), chip);
+      if (!h) return json({ erro: "CHIP SEM REGISTRO NO CURRAL" }, 404);
+      return json(Object.assign({ ok: true }, h));
     }
 
     // DAR SAÍDA pelo computador (botão da aba SAÍDA): chip digitado, só aceita chip ATIVO.
@@ -1482,8 +1459,8 @@ export default {
             return json(Object.assign({ ok: true, repetido: true, alertas: calcularAlertas(estado) }, jaLote ? { codigo: String(jaLote.codigo) } : {}));
           }
         }
-        // SAIDA do aplicativo: o numero do lote e o do SERVIDOR (a mesma sequencia do DAR SAIDA do computador), nao o que o
-        // aplicativo mandou (02, 03...), que repetia numeros antigos. O numero do aplicativo fica guardado em codigoApp.
+        // SAIDA do aplicativo: o numero do lote e dado pelo SERVIDOR, com a letra T na frente (T06, T07...), pra nao pegar um
+        // numero que o GerBov ainda vai usar. O numero que o aplicativo mandou (02, 03...) fica guardado em codigoApp.
         const saidaApp = body.tipo === "saida" ? prepararSaidaApp(estado, body) : null;
         aplicarManejo(estado, saidaApp ? Object.assign({}, body, { codigo: saidaApp.codigo }) : body);
         const somaPesoLog = (Array.isArray(body.animais) ? body.animais : []).reduce(function (s, a) {

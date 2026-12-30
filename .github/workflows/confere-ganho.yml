@@ -1,0 +1,61 @@
+# Confere a conta do GANHO DE PESO A CADA 6 MESES e o total de animais do Curral.
+# Este repositorio e aberto: aqui so aparecem CONTAGENS e SOMAS, nunca chip, nome, peso de um animal ou outro dado.
+name: Confere o ganho de peso (so contagens, sem dados)
+on:
+  workflow_dispatch:
+jobs:
+  confere:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixa e confere (so contagens e somas)
+        run: |
+          set -u
+          B="https://curral-sync.gessicafazendavs.workers.dev"
+          curl -s --max-time 60 -o tela.html -w "tela: %{http_code}\n" "$B/aplicativo"
+          echo "tela: aba GANHO 6 MESES: $(grep -c 'GANHO 6 MESES' tela.html) | programa da aba: $(grep -c 'function gpTela' tela.html) | historico do chip: $(grep -c 'function gpHist' tela.html) | rota temporaria do acerto (401 = saiu): $(curl -s -o /dev/null -w '%{http_code}' -X POST "$B/curral/acerto-gerbov?fazenda=VS")"
+          rm -f tela.html
+          curl -s --max-time 90 -o dados.json -w "dados: %{http_code} em %{time_total}s\n" "$B/curral/dados?fazenda=VS"
+          curl -s --max-time 90 -o g0.json -w "ganho (sem periodo): %{http_code} em %{time_total}s\n" "$B/curral/ganho?fazenda=VS"
+          cat > confere.js <<'JS'
+          const fs = require("fs");
+          const le = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+          const d = le("dados.json");
+          if (d && d.animais) {
+            const an = Object.values(d.animais);
+            const at = an.filter((a) => a && !a.saida);
+            const cod = (l) => String(l.codigo);
+            const sl = d.saidasLotes || [];
+            console.log("ANIMAIS no cadastro:", an.length, "| ATIVOS:", at.length, "| machos:", at.filter((a) => a.sexo === "MACHO").length, "| femeas:", at.filter((a) => a.sexo === "FÊMEA").length, "| ativos sem data de nascimento:", at.filter((a) => !a.nasc).length);
+            console.log("LOTES: entrada", (d.entradasLotes || []).length, "| nascimento", (d.nascimentosLotes || []).length, "| saida", sl.length, "| saida com letra T:", sl.filter((l) => /^T\d+$/.test(cod(l))).map(cod).sort().join(" ") || "-", "| maior numero de lote:", Math.max(0, ...["entradasLotes", "saidasLotes", "nascimentosLotes"].flatMap((k) => (d[k] || []).map((l) => (/^\d+$/.test(cod(l)) ? Number(cod(l)) : 0)))));
+          } else console.log("dados: nao deu para ler");
+          const g0 = le("g0.json");
+          console.log("meses com pesagem (animais):", g0 && g0.meses ? g0.meses.map((m) => m.mes + ":" + m.animais).join(" ") : "?");
+          console.log("periodos de 6 em 6 meses:", g0 && g0.sugestoes ? g0.sugestoes.map((s) => s.join(">")).join(" | ") : "?");
+          fs.writeFileSync("periodos.txt", ((g0 && g0.sugestoes) || []).map((s) => s.join(" ")).join("\n") + "\n");
+          JS
+          node confere.js
+          cat > soma.js <<'JS'
+          const fs = require("fs");
+          const g = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (!g.ok) { console.log("  conta nao veio:", g.erro || "?"); process.exit(0); }
+          const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1), f3 = (v) => (Math.round(v * 1000) / 1000).toFixed(3);
+          const soma = (rows) => rows.reduce((o, r) => ({ n: o.n + 1, kg: o.kg + r.ganho, dias: o.dias + r.dias, perd: o.perd + (r.ganho < 0 ? 1 : 0) }), { n: 0, kg: 0, dias: 0, perd: 0 });
+          const linha = (nome, rows) => { const o = soma(rows); console.log("  " + nome + ": animais " + o.n + " | ganho " + f1(o.kg) + " kg (" + f1(o.kg / 30) + " @) | media " + (o.n ? f1(o.kg / o.n) : "-") + " kg | GMD " + (o.dias > 0 ? f3(o.kg / o.dias) : "-") + " | dias em media " + (o.n ? f1(o.dias / o.n) : "-") + " | perderam peso " + o.perd); };
+          console.log("PERIODO " + g.ini + " ate " + g.fim + ":");
+          for (const c of ["a", "b", "c", "d"]) linha("caso " + c, g.linhas.filter((l) => l.caso === c));
+          linha("TOTAL", g.linhas);
+          linha("TOTAL sem os de pesagem estranha", g.linhas.filter((l) => !l.estranha));
+          linha("so femeas", g.linhas.filter((l) => l.sexo === "FÊMEA")); linha("so machos", g.linhas.filter((l) => l.sexo === "MACHO")); linha("animal anterior do chip (sem cadastro)", g.linhas.filter((l) => !l.sexo));
+          console.log("  animais que sao o 2o (ou mais) do chip:", g.linhas.filter((l) => l.n > 1).length, "| chips com mais de um animal na conta:", new Set(g.linhas.filter((l) => l.de > 1).map((l) => l.chip)).size);
+          console.log("  de onde veio o peso inicial:", JSON.stringify(g.linhas.reduce((o, l) => { o[l.oI] = (o[l.oI] || 0) + 1; return o; }, {})), "| o final:", JSON.stringify(g.linhas.reduce((o, l) => { o[l.oF] = (o[l.oF] || 0) + 1; return o; }, {})));
+          console.log("  fora da conta:", JSON.stringify(g.fora), "| sairam no periodo sem pesagem guardada:", g.sairamSemPesagem);
+          console.log("  pesagens estranhas:", g.estranhas.length, JSON.stringify(g.estranhas.reduce((o, e) => { o[e.motivo] = (o[e.motivo] || 0) + 1; return o; }, {})), "| animais marcados:", g.linhas.filter((l) => l.estranha).length);
+          const maior = g.linhas.reduce((m, l) => Math.max(m, l.ganho), -1e9), menor = g.linhas.reduce((m, l) => Math.min(m, l.ganho), 1e9);
+          console.log("  maior ganho de um animal:", g.linhas.length ? f1(maior) : "-", "| maior perda:", g.linhas.length ? f1(menor) : "-", "| linhas:", g.linhas.length);
+          JS
+          while read -r ini fim; do
+            [ -n "$ini" ] || continue
+            curl -s --max-time 90 -o g.json "$B/curral/ganho?fazenda=VS&ini=$ini&fim=$fim"
+            node soma.js g.json
+          done < periodos.txt
+          rm -f dados.json g0.json g.json periodos.txt confere.js soma.js
