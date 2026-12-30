@@ -61,6 +61,8 @@ jobs:
             if (!lote || chip.length < 8 || !quem) { console.log("pedido incompleto (lote, chip ou quem)"); process.exit(1); }
             if (peso !== null && !(isFinite(peso) && peso > 0 && peso <= 3000)) { console.log("peso invalido"); process.exit(1); }
             console.log("modo: " + (modo === "gravar" ? "GRAVAR" : "CONFERIR (nao muda nada)") + " | com peso: " + (peso === null ? "NAO" : "SIM"));
+            const tela = await (await fetch(B + "/aplicativo")).text();
+            console.log("tela publicada: ADICIONAR CHIP no EDITAR LOTE: " + (/function edAdicionar\(/.test(tela) && /function edChipsBloco\(/.test(tela) ? "SIM" : "NAO") + " | protecao quando a lista do lote nao carrega: " + (/falhaLista/.test(tela) ? "SIM" : "NAO"));
             const antes = await olha("ANTES");
             if (!antes.resumo) { console.log("lote nao encontrado: nada feito"); process.exit(1); }
             // em que listas de SAIDA o chip aparece (so os codigos dos lotes)
